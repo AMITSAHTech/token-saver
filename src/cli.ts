@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { spawnSync } from "node:child_process";
 import { PACKAGE_VERSION, startStandaloneServer } from "./index.js";
 import {
   getStandardMcpConfigPaths,
@@ -15,6 +16,7 @@ import { createGatewayServer, startProxyServer } from "./proxy/gateway.js";
 import type { ProxyMode } from "./proxy/types.js";
 import { analyzeTranscript, compactTranscript, saveCheckpoint } from "./context/compactor.js";
 import { installAntigravityHooks, processHookPayload, type HookPayload } from "./hooks/lifecycle-hook.js";
+import { compressShellOutput } from "./shell/compressor.js";
 
 const args = process.argv.slice(2);
 
@@ -39,9 +41,10 @@ Usage:
   token-saver                              Start standard MCP server on stdio
   token-saver proxy [options]              Start Dynamic Tool Filtering Proxy MCP server
   token-saver import-mcp [options]         Import existing MCP servers into proxy.json
+  token-saver exec [--b64 <b64> | -- cmd]  Execute a shell command with compressed output
   token-saver compact <file> [options]     Compact a .jsonl/.json/.md transcript offline
   token-saver hook [options]               Run stdin/stdout lifecycle hook (Antigravity/Claude)
-  token-saver install-hooks [options]      Install Antigravity hooks.json for auto context compaction
+  token-saver install-hooks [options]      Install Antigravity hooks.json for auto context & shell optimization
   token-saver stats [--config <path>]      Measure schema token savings for configured upstreams
 
 Proxy Options:
@@ -63,6 +66,7 @@ Compact / Hook Options:
   --window <n>                             Context window size for hook threshold (default: 200000)
   --warn <ratio>                           Warning threshold ratio (default: 0.60)
   --compact <ratio>                        Critical compaction ratio (default: 0.75)
+  --intercept-shell                        Auto-wrap noisy shell commands via PreToolUse overwrite
   --project                                Install hooks into ./.agents/hooks.json (default: ~/.gemini/config/hooks.json)
 
 Examples:
@@ -196,6 +200,47 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (subcommand === "exec") {
+    const b64 = getFlagValue("--b64");
+    let rawCmd = "";
+    if (b64) {
+      rawCmd = Buffer.from(b64, "base64").toString("utf-8");
+    } else {
+      const dashDash = args.indexOf("--");
+      const cmdParts = dashDash !== -1 ? args.slice(dashDash + 1) : args.slice(1);
+      rawCmd = cmdParts.join(" ").trim();
+    }
+    if (!rawCmd) {
+      console.error("Usage: token-saver exec -- <command>");
+      process.exit(1);
+    }
+
+    const res = spawnSync(rawCmd, {
+      shell: true,
+      encoding: "utf-8",
+      maxBuffer: 10 * 1024 * 1024,
+    });
+    const combined = [res.stdout ?? "", res.stderr ?? ""]
+      .filter((s) => s.trim().length > 0)
+      .join("\n");
+    const exitCode = typeof res.status === "number" ? res.status : 1;
+
+    const compressed = compressShellOutput(combined || "(no output)", {
+      command: rawCmd,
+      exitCode,
+      maxTokens: Number(getFlagValue("--max-tokens")) || 3000,
+    });
+
+    console.log(compressed.compressed);
+    if (compressed.tokensSaved > 50) {
+      const rawNote = compressed.rawLogPath ? ` | raw: ${compressed.rawLogPath}` : "";
+      console.log(
+        `\n[token-saver exec: ${compressed.originalTokens} -> ${compressed.compressedTokens} tok (${compressed.reductionPercent} saved)${rawNote}]`,
+      );
+    }
+    process.exit(exitCode);
+  }
+
   if (subcommand === "hook") {
     const chunks: Buffer[] = [];
     for await (const chunk of process.stdin) {
@@ -211,6 +256,7 @@ async function main(): Promise<void> {
       windowTokens: Number(getFlagValue("--window")) || undefined,
       warnRatio: Number(getFlagValue("--warn")) || undefined,
       compactRatio: Number(getFlagValue("--compact")) || undefined,
+      interceptShell: hasFlag("--intercept-shell"),
     });
     console.log(JSON.stringify(out));
     return;
@@ -227,6 +273,7 @@ async function main(): Promise<void> {
       windowTokens: Number(getFlagValue("--window")) || undefined,
       warnRatio: Number(getFlagValue("--warn")) || undefined,
       compactRatio: Number(getFlagValue("--compact")) || undefined,
+      interceptShell: hasFlag("--intercept-shell"),
     });
     console.log(`✅ Installed Token Saver lifecycle hooks into ${installed.hooksPath}`);
     console.log(`   Events: ${installed.events.join(", ")}`);

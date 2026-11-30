@@ -41,6 +41,10 @@ export interface HookOptions {
   compactRatio?: number;
   cooldownInvocations?: number;
   stateDir?: string;
+  /** Rewrite noisy shell commands (npm install/test, tsc, pytest, git diff/log) through `token-saver exec` */
+  interceptShell?: boolean;
+  /** Override path to cli.js for shell wrapping */
+  cliPath?: string;
 }
 
 interface ConversationHookState {
@@ -77,6 +81,44 @@ function saveHookState(stateDir: string, conversationId: string, state: Conversa
   } catch {
     // non-fatal
   }
+}
+
+const SHELL_TOOL_NAME_RE = /^(run_command|bash|shell|exec|terminal|command)$/i;
+const NOISY_CMD_RE =
+  /^\s*(npm|pnpm|yarn|bun|pip|pip3|uv|cargo|go|vitest|npx\s+vitest|jest|pytest|tsc|eslint|ruff|mypy|git\s+(diff|log|status|pull|push)|docker\s+(build|pull))\b/i;
+const INTERACTIVE_OR_DAEMON_RE =
+  /(\btoken-saver\s+exec\b|\b(watch|dev|serve|start|vim|nvim|nano|less|more|top|htop|ssh)\b|--watch\b|-w\b|\btail\s+-f\b)/i;
+
+export function buildWrappedShellCommand(
+  rawCommand: string,
+  cliPath?: string,
+): string {
+  const cliJs =
+    cliPath ??
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "cli.js");
+  const b64 = Buffer.from(rawCommand, "utf-8").toString("base64");
+  return `"${process.execPath}" "${cliJs}" exec --b64 ${b64}`;
+}
+
+export function shouldInterceptShellCommand(
+  toolName: string,
+  args?: Record<string, unknown>,
+): { cmdKey: string; rawCommand: string } | null {
+  if (!SHELL_TOOL_NAME_RE.test(toolName) || !args) return null;
+  if (args.IsDaemon === true || args.isDaemon === true) return null;
+
+  for (const key of ["CommandLine", "command", "cmd"]) {
+    const val = args[key];
+    if (typeof val === "string" && val.trim().length > 0) {
+      const cmd = val.trim();
+      if (INTERACTIVE_OR_DAEMON_RE.test(cmd)) return null;
+      if (NOISY_CMD_RE.test(cmd)) {
+        return { cmdKey: key, rawCommand: cmd };
+      }
+      return null;
+    }
+  }
+  return null;
 }
 
 /**
@@ -133,6 +175,18 @@ export function processHookPayload(
         decision: "deny",
         reason: decision.reason,
       };
+    }
+
+    if (options.interceptShell) {
+      const intercept = shouldInterceptShellCommand(toolName, payload.toolCall?.args);
+      if (intercept) {
+        return {
+          decision: "allow",
+          overwrite: {
+            [intercept.cmdKey]: buildWrappedShellCommand(intercept.rawCommand, options.cliPath),
+          },
+        };
+      }
     }
 
     return { decision: "allow" };
@@ -256,6 +310,7 @@ export function installAntigravityHooks(options: {
   windowTokens?: number;
   warnRatio?: number;
   compactRatio?: number;
+  interceptShell?: boolean;
   cliPath?: string;
 }): InstallHooksResult {
   const cliJs =
@@ -265,7 +320,8 @@ export function installAntigravityHooks(options: {
   const windowFlag = options.windowTokens ? ` --window ${options.windowTokens}` : "";
   const warnFlag = options.warnRatio ? ` --warn ${options.warnRatio}` : "";
   const compactFlag = options.compactRatio ? ` --compact ${options.compactRatio}` : "";
-  const command = `"${process.execPath}" "${cliJs}" hook${windowFlag}${warnFlag}${compactFlag}`;
+  const shellFlag = options.interceptShell ? " --intercept-shell" : "";
+  const command = `"${process.execPath}" "${cliJs}" hook${windowFlag}${warnFlag}${compactFlag}${shellFlag}`;
 
   let existing: Record<string, unknown> = {};
   if (fs.existsSync(options.hooksPath)) {

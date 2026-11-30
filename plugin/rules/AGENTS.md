@@ -23,7 +23,10 @@ When this plugin is active, follow these rules to minimize token consumption:
 - **ALWAYS** use `search_code` for code searches instead of `grep` or manual
   file scanning.
 
-### Output Processing
+### Output Processing & Shell Execution
+- **ALWAYS** prefer `smart_exec` over raw shell commands when running builds,
+  tests, `npm install`, or linters so ANSI noise, passing tests, and verbose
+  logs are compressed automatically before entering context.
 - **ALWAYS** use `compress_output` to process verbose command outputs (build
   logs, test results, error traces) before reasoning about them.
 - **ALWAYS** use `diff_summary` instead of raw `git diff` output.

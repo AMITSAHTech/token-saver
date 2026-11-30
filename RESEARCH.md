@@ -375,12 +375,12 @@ context efficiency. A 500-line npm install log could be "npm install OK"
 
 ### 7.3 Automation Opportunities
 
-- [ ] **ISSUE-25:** Shell output interceptor — compress before entering context
-- [ ] **ISSUE-26:** Git output formatter — structured summaries for diff/log/status
-- [ ] **ISSUE-27:** Test result parser — pass/fail summary with only failure details
-- [ ] **ISSUE-28:** Build log filter — extract only errors and warnings
+- [x] **ISSUE-25:** Shell output interceptor — compress before entering context *(Implemented via `src/shell/compressor.ts`, `smart_exec`, `token-saver exec`, & `PreToolUse` overwrite)*
+- [x] **ISSUE-26:** Git output formatter — structured summaries for diff/log/status *(Implemented via `diff_summary` + `parseGitOutput`)*
+- [x] **ISSUE-27:** Test result parser — pass/fail summary with only failure details *(Implemented via `parseTestRunner` in `compressor.ts`)*
+- [x] **ISSUE-28:** Build log filter — extract only errors and warnings *(Implemented via `parseBuildLint` in `compressor.ts`)*
 - [ ] **ISSUE-29:** JSON response pruner — extract only requested fields
-- [ ] **ISSUE-30:** Stack trace collapser — keep error + top 3 frames only
+- [x] **ISSUE-30:** Stack trace collapser — keep error + top 3 frames only *(Implemented via `compressStackTrace` in `compressor.ts`)*
 
 ---
 
@@ -573,8 +573,8 @@ the ONLY comprehensive solution.**
 | ISSUE-13 | Auto context compaction at threshold | Context Inflation | ✅ DONE (`src/context/*`, `src/hooks/lifecycle-hook.ts`, `context_compact`) |
 | ISSUE-14 | Tool output size limiter (cap tokens) | Context Inflation | ✅ DONE (`src/utils/output-guard.ts` + CCR cache spill across tools & proxy) |
 | ISSUE-19 | Duplicate tool call detector & blocker | Retry Loops | ✅ DONE (`src/guards/loop-guard.ts`, `PreToolUse` hook, `gateway.ts`, `loop_guard`) |
-| ISSUE-22 | Stack trace / error message compressor | Output Verbosity | ✅ PARTIAL (compress_output exists) |
-| ISSUE-25 | Shell output interceptor middleware | Output Verbosity | 📋 TODO |
+| ISSUE-22 | Stack trace / error message compressor | Output Verbosity | ✅ DONE (`compressStackTrace` + `extractErrors` in `src/shell/compressor.ts`) |
+| ISSUE-25 | Shell output interceptor middleware | Output Verbosity | ✅ DONE (`token-saver exec`, `smart_exec`, `PreToolUse` overwrite) |
 | ISSUE-36 | Prompt structure optimizer for caching | Cache Misses | 📋 TODO |
 
 ### 🟠 P1 — High (Build in v0.3)
@@ -585,8 +585,8 @@ the ONLY comprehensive solution.**
 | ISSUE-05 | Auto-generated project context file | Exploration | 📋 TODO |
 | ISSUE-08 | Tool schema minification engine | MCP Bloat | ✅ DONE (`src/proxy/sanitizer.ts`) |
 | ISSUE-21 | Circuit breaker for retry loops | Retry Loops | ✅ DONE (`LoopGuard` circuit breaker + `PreToolUse` hook) |
-| ISSUE-26 | Git output structured formatter | Output Verbosity | ✅ PARTIAL (diff_summary exists) |
-| ISSUE-27 | Test result parser (pass/fail + failures) | Output Verbosity | 📋 TODO |
+| ISSUE-26 | Git output structured formatter | Output Verbosity | ✅ DONE (`diff_summary` + `parseGitOutput`) |
+| ISSUE-27 | Test result parser (pass/fail + failures) | Output Verbosity | ✅ DONE (`parseTestRunner` in `src/shell/compressor.ts`) |
 | ISSUE-40 | Session-level operation cache | Re-computation | ✅ PARTIAL (token_cache exists) |
 | ISSUE-41 | File content fingerprinting (skip re-reads) | Re-computation | 📋 TODO |
 
@@ -600,7 +600,7 @@ the ONLY comprehensive solution.**
 | ISSUE-10 | Lazy tool hydration meta-tool | MCP Bloat | 📋 TODO |
 | ISSUE-16 | External scratchpad/notepad system | Context Inflation | 📋 TODO |
 | ISSUE-23 | Targeted test runner (single test) | Retry Loops | 📋 TODO |
-| ISSUE-28 | Build log error/warning extractor | Output Verbosity | 📋 TODO |
+| ISSUE-28 | Build log error/warning extractor | Output Verbosity | ✅ DONE (`parseBuildLint` in `src/shell/compressor.ts`) |
 | ISSUE-31 | Subagent tool scope filtering | Subagent Overhead | 📋 TODO |
 | ISSUE-34 | Model routing for cheap subtasks | Subagent Overhead | 📋 TODO |
 | ISSUE-42 | Computation ledger (what was done) | Re-computation | 📋 TODO |

@@ -29,6 +29,7 @@ file reading, and output processing.
 | `context_compact` | Compact transcripts & save/resume checkpoints | 70-95% history reduction |
 | `context_budget` | Track session context pressure & top consumers | Prevents context rot |
 | `loop_guard` | Detect duplicate failed retries, classify errors & break loops | Eliminates retry storms |
+| `smart_exec` | Run shell commands with automatic domain-aware compression | 70-95% terminal savings |
 
 ### Dynamic Tool Filtering Gateway Tools (when running `token-saver proxy`)
 
