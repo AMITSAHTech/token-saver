@@ -245,12 +245,12 @@ the agent NEVER uses.**
 
 ### 4.4 Automation Opportunities
 
-- [ ] **ISSUE-07:** Dynamic tool filtering — only inject schemas for relevant tools
-- [ ] **ISSUE-08:** Schema minification — compress tool descriptions to minimal form
-- [ ] **ISSUE-09:** Tool usage tracking — identify and hide never-used tools
-- [ ] **ISSUE-10:** Lazy tool hydration — meta-tool that loads schemas on demand
+- [x] **ISSUE-07:** Dynamic tool filtering — only inject schemas for relevant tools *(Implemented in v0.2 via `token-saver proxy`)*
+- [x] **ISSUE-08:** Schema minification — compress tool descriptions & JSON schemas *(Implemented in `src/proxy/sanitizer.ts`)*
+- [ ] **ISSUE-09:** Tool usage tracking — identify and hide never-used tools *(Usage counts tracked; auto-pruning rules TBD)*
+- [x] **ISSUE-10:** Lazy tool hydration — meta-tool that loads schemas on demand *(Implemented via `get_tool_schema` + lazy upstream spawning)*
 - [ ] **ISSUE-11:** Schema deduplication — shared parameter types defined once
-- [ ] **ISSUE-12:** Tool catalog optimizer proxy (like ToolHive/vMCP)
+- [x] **ISSUE-12:** Tool catalog optimizer proxy (like ToolHive/vMCP) *(Implemented via `src/proxy/gateway.ts`)*
 
 ---
 
@@ -569,9 +569,9 @@ the ONLY comprehensive solution.**
 
 | # | Issue | Category | Status |
 |---|-------|----------|--------|
-| ISSUE-07 | Dynamic tool schema filtering proxy | MCP Bloat | 📋 TODO |
+| ISSUE-07 | Dynamic tool schema filtering proxy | MCP Bloat | ✅ DONE (`src/proxy/*`, `token-saver proxy`, `token-saver import-mcp`) |
 | ISSUE-13 | Auto context compaction at threshold | Context Inflation | 📋 TODO |
-| ISSUE-14 | Tool output size limiter (cap tokens) | Context Inflation | 📋 TODO |
+| ISSUE-14 | Tool output size limiter (cap tokens) | Context Inflation | ✅ PARTIAL (upstream output guard + CCR cache spill in `gateway.ts`) |
 | ISSUE-19 | Duplicate tool call detector & blocker | Retry Loops | 📋 TODO |
 | ISSUE-22 | Stack trace / error message compressor | Output Verbosity | ✅ PARTIAL (compress_output exists) |
 | ISSUE-25 | Shell output interceptor middleware | Output Verbosity | 📋 TODO |

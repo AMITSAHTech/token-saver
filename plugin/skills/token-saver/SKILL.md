@@ -27,6 +27,16 @@ file reading, and output processing.
 | `diff_summary` | Structured git diff summary | 80-95% vs raw diff |
 | `token_cache` | Session result caching | Eliminates re-computation |
 
+### Dynamic Tool Filtering Gateway Tools (when running `token-saver proxy`)
+
+| Tool | What it does | Token savings |
+|------|-------------|---------------|
+| `discover_tools` | BM25 + synonym search across gated MCP tools | 80-97% schema reduction/turn |
+| `get_tool_schema` | JIT compact parameter signature hydration | ~75% smaller than raw JSON schema |
+| `call_upstream_tool` | Execute any gated tool + output token cap guard | Prevents context floods |
+| `batch_call_tools` | Parallel/sequential multi-tool execution | Eliminates N-1 round-trips |
+| `tool_catalog_status` | Live savings report, server health, pin/unpin | Observability & control |
+
 ## When to Use Each Tool
 
 ### Starting a new codebase exploration

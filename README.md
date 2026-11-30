@@ -36,7 +36,31 @@ AI coding agents waste **massive** amounts of tokens on routine operations:
 
 ## ⚡ Quick Start
 
-### Option 1: npx (Works with any MCP client)
+### Option 1: Dynamic Tool Filtering Proxy (Biggest Savings — 80-97% schema reduction!)
+
+If you connect multiple MCP servers (GitHub, Supabase, Firebase, Slack, etc.),
+auto-migrate them behind Token Saver's gateway with one command:
+
+```bash
+# Auto-detects Antigravity/Claude/Cursor mcp_config.json, creates ~/.token-saver/proxy.json,
+# backs up your config, and routes everything through Token Saver's 5 gateway tools:
+npx token-saver import-mcp --apply --lazy
+```
+
+Or configure `token-saver proxy` manually:
+
+```json
+{
+  "mcpServers": {
+    "token-saver": {
+      "command": "npx",
+      "args": ["-y", "token-saver", "proxy"]
+    }
+  }
+}
+```
+
+### Option 2: Standalone Mode (Works with any MCP client)
 
 Add to your MCP config (`mcp_config.json`, `claude_desktop_config.json`, etc.):
 

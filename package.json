@@ -1,6 +1,6 @@
 {
   "name": "token-saver",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server & AI agent toolkit that slashes token costs — smart caching, AST-aware code reading, output compression, and project intelligence for Antigravity, Claude, Cursor, and any MCP-compatible assistant.",
   "keywords": [
     "mcp",

@@ -6,6 +6,7 @@
  * Works with Antigravity, Claude, Cursor, and any MCP-compatible assistant.
  */
 
+import { pathToFileURL } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
@@ -19,30 +20,45 @@ import { registerBatchReadTool } from "./tools/batch-read.js";
 import { registerDiffSummaryTool } from "./tools/diff-summary.js";
 import { registerCacheTool } from "./tools/cache.js";
 
-const server = new McpServer({
-  name: "token-saver",
-  version: "0.1.0",
-});
+export const PACKAGE_VERSION = "0.2.0";
 
-// ── Register all token-saving tools ──────────────────────────────────────────
-registerProjectMapTool(server);
-registerSmartReadTool(server);
-registerSymbolLookupTool(server);
-registerCompressTool(server);
-registerSearchCodeTool(server);
-registerSummarizeDirTool(server);
-registerBatchReadTool(server);
-registerDiffSummaryTool(server);
-registerCacheTool(server);
+/**
+ * Create an McpServer instance populated with all built-in Token Saver tools.
+ * Shared between standalone mode and the Dynamic Tool Filtering Proxy gateway.
+ */
+export function createLocalMcpServer(): McpServer {
+  const server = new McpServer({
+    name: "token-saver",
+    version: PACKAGE_VERSION,
+  });
 
-// ── Start the server ─────────────────────────────────────────────────────────
-async function main() {
+  registerProjectMapTool(server);
+  registerSmartReadTool(server);
+  registerSymbolLookupTool(server);
+  registerCompressTool(server);
+  registerSearchCodeTool(server);
+  registerSummarizeDirTool(server);
+  registerBatchReadTool(server);
+  registerDiffSummaryTool(server);
+  registerCacheTool(server);
+
+  return server;
+}
+
+export async function startStandaloneServer(): Promise<void> {
+  const server = createLocalMcpServer();
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("[token-saver] MCP server running on stdio");
 }
 
-main().catch((err) => {
-  console.error("[token-saver] Fatal error:", err);
-  process.exit(1);
-});
+const isDirectExecution =
+  typeof process.argv[1] === "string" &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isDirectExecution) {
+  startStandaloneServer().catch((err) => {
+    console.error("[token-saver] Fatal error:", err);
+    process.exit(1);
+  });
+}

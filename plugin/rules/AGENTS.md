@@ -32,3 +32,15 @@ When this plugin is active, follow these rules to minimize token consumption:
 - **ALWAYS** check `token_cache` before re-computing expensive analyses or
   summaries that you've already performed in this session.
 - **ALWAYS** store important computed results in `token_cache` for later reuse.
+
+### Dynamic MCP Gateway (When `discover_tools` is present)
+- **ALWAYS** call `discover_tools` first when you need an external/MCP tool
+  (GitHub, Postgres, Supabase, Firebase, Slack, etc.) instead of guessing
+  tool names.
+- **ALWAYS** call `get_tool_schema` (default `compact` format) to verify
+  required parameters before invoking an unfamiliar upstream tool.
+- **ALWAYS** prefer `batch_call_tools` when running 2+ independent upstream
+  tool calls to eliminate round-trip turns.
+- If `call_upstream_tool` reports that an oversized payload was capped and stored
+  in `token_cache`, fetch it with `token_cache(action="get", key=...)` only if
+  you genuinely need the omitted lines.
