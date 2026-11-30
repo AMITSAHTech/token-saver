@@ -107,7 +107,7 @@ describe("Autonomous Lifecycle Hook (Antigravity / Claude)", () => {
       compactRatio: 0.75,
     });
 
-    expect(installed.events).toEqual(["SessionStart", "PreInvocation", "PostToolUse"]);
+    expect(installed.events).toEqual(["SessionStart", "PreInvocation", "PreToolUse", "PostToolUse"]);
     const saved = JSON.parse(fs.readFileSync(hooksPath, "utf-8"));
     expect(saved["existing-hook"]).toEqual({ enabled: true });
     expect(saved["token-saver-context-guard"].enabled).toBe(true);

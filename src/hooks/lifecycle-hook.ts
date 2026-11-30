@@ -13,6 +13,11 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { compactTranscript, loadLatestCheckpoint, saveCheckpoint } from "../context/compactor.js";
 import { estimateTokens } from "../utils/tokens.js";
+import {
+  createInitialLoopGuardState,
+  LoopGuard,
+  type LoopGuardState,
+} from "../guards/loop-guard.js";
 
 export interface HookPayload {
   hookEventName?: string;
@@ -44,6 +49,7 @@ interface ConversationHookState {
   lastCheckpointPath?: string;
   toolCallCount: number;
   errorCount: number;
+  loopGuard?: LoopGuardState;
 }
 
 function getDefaultStateDir(): string {
@@ -112,10 +118,42 @@ export function processHookPayload(
     return {};
   }
 
+  if (event === "PreToolUse") {
+    const toolName = payload.toolCall?.name;
+    if (!toolName) return { decision: "allow" };
+
+    const state = loadHookState(stateDir, convId);
+    const guard = new LoopGuard(state.loopGuard ?? createInitialLoopGuardState());
+    const decision = guard.checkBeforeCall(toolName, payload.toolCall?.args);
+    state.loopGuard = guard.getState();
+
+    if (!decision.allowed) {
+      saveHookState(stateDir, convId, state);
+      return {
+        decision: "deny",
+        reason: decision.reason,
+      };
+    }
+
+    return { decision: "allow" };
+  }
+
   if (event === "PostToolUse") {
     const state = loadHookState(stateDir, convId);
     state.toolCallCount += 1;
     if (payload.error) state.errorCount += 1;
+
+    if (payload.toolCall?.name) {
+      const guard = new LoopGuard(state.loopGuard ?? createInitialLoopGuardState());
+      guard.recordResult({
+        toolName: payload.toolCall.name,
+        args: payload.toolCall.args,
+        isError: Boolean(payload.error),
+        errorText: payload.error,
+      });
+      state.loopGuard = guard.getState();
+    }
+
     saveHookState(stateDir, convId, state);
     return {};
   }
@@ -242,6 +280,12 @@ export function installAntigravityHooks(options: {
     enabled: true,
     SessionStart: [{ type: "command", command, timeout: 5 }],
     PreInvocation: [{ type: "command", command, timeout: 10 }],
+    PreToolUse: [
+      {
+        matcher: "*",
+        hooks: [{ type: "command", command, timeout: 5 }],
+      },
+    ],
     PostToolUse: [
       {
         matcher: "*",
@@ -256,6 +300,6 @@ export function installAntigravityHooks(options: {
   return {
     hooksPath: options.hooksPath,
     command,
-    events: ["SessionStart", "PreInvocation", "PostToolUse"],
+    events: ["SessionStart", "PreInvocation", "PreToolUse", "PostToolUse"],
   };
 }

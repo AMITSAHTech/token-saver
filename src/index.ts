@@ -20,6 +20,7 @@ import { registerBatchReadTool } from "./tools/batch-read.js";
 import { registerDiffSummaryTool } from "./tools/diff-summary.js";
 import { registerCacheTool } from "./tools/cache.js";
 import { registerContextCompactTool } from "./tools/context-compact.js";
+import { registerLoopGuardTool } from "./tools/loop-guard.js";
 
 export const PACKAGE_VERSION = "0.2.0";
 
@@ -43,6 +44,7 @@ export function createLocalMcpServer(): McpServer {
   registerDiffSummaryTool(server);
   registerCacheTool(server);
   registerContextCompactTool(server);
+  registerLoopGuardTool(server);
 
   return server;
 }

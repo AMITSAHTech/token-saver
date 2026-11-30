@@ -340,9 +340,9 @@ successful trajectory early or falls into a debugging rabbit hole.
 
 ### 6.4 Automation Opportunities
 
-- [ ] **ISSUE-19:** Duplicate tool call detector — block identical failed calls
-- [ ] **ISSUE-20:** Error classifier — transient (retry with backoff) vs semantic (escalate)
-- [ ] **ISSUE-21:** Circuit breaker — hard cap on retries per sub-task (e.g., max 5)
+- [x] **ISSUE-19:** Duplicate tool call detector — block identical failed calls *(Implemented in `src/guards/loop-guard.ts`, `PreToolUse` hook & `gateway.ts`)*
+- [x] **ISSUE-20:** Error classifier — transient (retry with backoff) vs semantic (escalate) *(Implemented via `classifyError()` + `loop_guard`)*
+- [x] **ISSUE-21:** Circuit breaker — hard cap on retries per sub-task (e.g., max 5) *(Implemented via mutation-epoch-aware circuit breaker in `LoopGuard`)*
 - [ ] **ISSUE-22:** Error message compressor — extract only file:line:error from stack traces
 - [ ] **ISSUE-23:** Targeted test runner — run only the specific failing test, not full suite
 - [ ] **ISSUE-24:** Rollback mechanism — revert to last good state instead of piling patches
@@ -572,7 +572,7 @@ the ONLY comprehensive solution.**
 | ISSUE-07 | Dynamic tool schema filtering proxy | MCP Bloat | ✅ DONE (`src/proxy/*`, `token-saver proxy`, `token-saver import-mcp`) |
 | ISSUE-13 | Auto context compaction at threshold | Context Inflation | ✅ DONE (`src/context/*`, `src/hooks/lifecycle-hook.ts`, `context_compact`) |
 | ISSUE-14 | Tool output size limiter (cap tokens) | Context Inflation | ✅ DONE (`src/utils/output-guard.ts` + CCR cache spill across tools & proxy) |
-| ISSUE-19 | Duplicate tool call detector & blocker | Retry Loops | 📋 TODO |
+| ISSUE-19 | Duplicate tool call detector & blocker | Retry Loops | ✅ DONE (`src/guards/loop-guard.ts`, `PreToolUse` hook, `gateway.ts`, `loop_guard`) |
 | ISSUE-22 | Stack trace / error message compressor | Output Verbosity | ✅ PARTIAL (compress_output exists) |
 | ISSUE-25 | Shell output interceptor middleware | Output Verbosity | 📋 TODO |
 | ISSUE-36 | Prompt structure optimizer for caching | Cache Misses | 📋 TODO |
@@ -583,8 +583,8 @@ the ONLY comprehensive solution.**
 |---|-------|----------|--------|
 | ISSUE-02 | AST-based symbol index (tree-sitter) | Exploration | 📋 TODO |
 | ISSUE-05 | Auto-generated project context file | Exploration | 📋 TODO |
-| ISSUE-08 | Tool schema minification engine | MCP Bloat | 📋 TODO |
-| ISSUE-21 | Circuit breaker for retry loops | Retry Loops | 📋 TODO |
+| ISSUE-08 | Tool schema minification engine | MCP Bloat | ✅ DONE (`src/proxy/sanitizer.ts`) |
+| ISSUE-21 | Circuit breaker for retry loops | Retry Loops | ✅ DONE (`LoopGuard` circuit breaker + `PreToolUse` hook) |
 | ISSUE-26 | Git output structured formatter | Output Verbosity | ✅ PARTIAL (diff_summary exists) |
 | ISSUE-27 | Test result parser (pass/fail + failures) | Output Verbosity | 📋 TODO |
 | ISSUE-40 | Session-level operation cache | Re-computation | ✅ PARTIAL (token_cache exists) |

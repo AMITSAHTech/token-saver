@@ -23,6 +23,7 @@ import { createLocalMcpServer, PACKAGE_VERSION } from "../index.js";
 import { estimateTokens } from "../utils/tokens.js";
 import { guardCallToolResult } from "../utils/output-guard.js";
 import { sessionTracker } from "../context/tracker.js";
+import { LoopGuard } from "../guards/loop-guard.js";
 import { ToolSearchIndex } from "./indexer.js";
 import { estimateToolSchemaTokens } from "./sanitizer.js";
 import { UpstreamManager, type TransportFactory } from "./upstream-manager.js";
@@ -178,6 +179,7 @@ export async function createGatewayServer(
   options: { transportFactory?: TransportFactory } = {},
 ): Promise<GatewayHandle> {
   const index = new ToolSearchIndex();
+  const loopGuard = new LoopGuard();
   let upstreamCallsCount = 0;
   let cumulativeOutputTokensSaved = 0;
   let gatewayConnected = false;
@@ -293,8 +295,40 @@ export async function createGatewayServer(
       return res as CallToolResult;
     }
 
-    const rawResult = await upstreamManager.callUpstreamTool(tool, args);
+    const loopDecision = loopGuard.checkBeforeCall(tool.qualifiedName, args);
+    if (!loopDecision.allowed) {
+      return textResult(loopDecision.reason!, true);
+    }
+
+    let rawResult: CallToolResult;
+    try {
+      rawResult = await upstreamManager.callUpstreamTool(tool, args);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const { classifiedError } = loopGuard.recordResult({
+        toolName: tool.qualifiedName,
+        args,
+        isError: true,
+        errorText: msg,
+      });
+      const hint = classifiedError
+        ? `\n[Error Classification: ${classifiedError.category}] ${classifiedError.recoveryHint}`
+        : "";
+      throw new Error(`${msg}${hint}`);
+    }
+
     upstreamCallsCount += 1;
+
+    const rawText = rawResult.content
+      .filter((c) => c.type === "text")
+      .map((c) => (c as { type: "text"; text: string }).text)
+      .join("\n");
+    const { classifiedError } = loopGuard.recordResult({
+      toolName: tool.qualifiedName,
+      args,
+      isError: rawResult.isError === true,
+      errorText: rawResult.isError ? rawText : undefined,
+    });
 
     const cap = maxOutputOverride !== undefined ? maxOutputOverride : config.maxOutputTokens;
     const guarded = guardCallToolResult(rawResult, tool.qualifiedName, cap);
@@ -304,6 +338,20 @@ export async function createGatewayServer(
       tokensEmitted: guarded.finalTokens,
       tokensSaved: guarded.savedTokens,
     });
+
+    if (rawResult.isError && classifiedError) {
+      return {
+        ...guarded.result,
+        content: [
+          ...guarded.result.content,
+          {
+            type: "text",
+            text: `[Error Classification: ${classifiedError.category}] ${classifiedError.recoveryHint}`,
+          },
+        ],
+      };
+    }
+
     return guarded.result;
   }
 

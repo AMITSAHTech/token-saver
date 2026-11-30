@@ -41,6 +41,12 @@ When this plugin is active, follow these rules to minimize token consumption:
 - At the start of a continuation session, check `context_compact(action="resume")`
   before re-exploring the codebase from scratch.
 
+### Loop Guard & Retry Discipline
+- **NEVER** repeat the exact same failing tool call or shell command without
+  first editing code or changing arguments.
+- When a command or tool fails repeatedly, use `loop_guard(action="classify_error", error_text=...)`
+  or `symbol_lookup` / `smart_read` on the failing line instead of blind retries.
+
 ### Dynamic MCP Gateway (When `discover_tools` is present)
 - **ALWAYS** call `discover_tools` first when you need an external/MCP tool
   (GitHub, Postgres, Supabase, Firebase, Slack, etc.) instead of guessing

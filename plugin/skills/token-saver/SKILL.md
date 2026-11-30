@@ -28,6 +28,7 @@ file reading, and output processing.
 | `token_cache` | Session result caching | Eliminates re-computation |
 | `context_compact` | Compact transcripts & save/resume checkpoints | 70-95% history reduction |
 | `context_budget` | Track session context pressure & top consumers | Prevents context rot |
+| `loop_guard` | Detect duplicate failed retries, classify errors & break loops | Eliminates retry storms |
 
 ### Dynamic Tool Filtering Gateway Tools (when running `token-saver proxy`)
 
