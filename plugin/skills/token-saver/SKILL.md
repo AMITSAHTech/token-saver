@@ -1,0 +1,49 @@
+---
+name: token-saver
+description: >-
+  Token optimization toolkit for AI agents. Provides tools that dramatically
+  reduce token consumption: smart file reading, project mapping, symbol lookup,
+  output compression, batch operations, and session caching. Use when working
+  with any codebase to cut token costs by 50-90%.
+---
+
+# Token Saver
+
+An MCP server that provides token-saving tools for AI agents. Install it once,
+and every conversation automatically uses more efficient codebase exploration,
+file reading, and output processing.
+
+## Available Tools
+
+| Tool | What it does | Token savings |
+|------|-------------|---------------|
+| `project_map` | Full project tree in one call | Replaces 10-50 `ls` calls |
+| `smart_read` | Read specific file sections | 60-90% vs full reads |
+| `symbol_lookup` | Find function/class definitions | Replaces grep + read_file |
+| `search_code` | Compact code search results | 70-80% vs grep dumps |
+| `compress_output` | Compress logs/errors/traces | 70-95% reduction |
+| `summarize_dir` | Directory intelligence summary | Replaces manual exploration |
+| `batch_read` | Multi-file read in one call | Eliminates N-1 round-trips |
+| `diff_summary` | Structured git diff summary | 80-95% vs raw diff |
+| `token_cache` | Session result caching | Eliminates re-computation |
+
+## When to Use Each Tool
+
+### Starting a new codebase exploration
+1. `project_map` → get the full tree
+2. `summarize_dir` → understand key directories
+3. `symbol_lookup` → find specific definitions
+
+### Reading code
+- Need part of a file → `smart_read` with line ranges or patterns
+- Need multiple files → `batch_read`
+- Need a function definition → `symbol_lookup`
+
+### Processing outputs
+- Build/test logs → `compress_output` with auto mode
+- Git changes → `diff_summary`
+- Any large output → `compress_output`
+
+### Across turns
+- Store analysis results → `token_cache` set
+- Check before re-computing → `token_cache` get
