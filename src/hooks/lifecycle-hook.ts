@@ -1,0 +1,261 @@
+/**
+ * Autonomous Lifecycle Hook Handler for Antigravity & Claude Code (ISSUE-13).
+ *
+ * Designed for ultra-low overhead:
+ * - Fast byte-size pre-check skips parsing when transcript is well below threshold
+ * - Cooldown state per conversation prevents repeated spam
+ * - Automatically saves resumable handoff checkpoints when context crosses threshold
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { fileURLToPath } from "node:url";
+import { compactTranscript, loadLatestCheckpoint, saveCheckpoint } from "../context/compactor.js";
+import { estimateTokens } from "../utils/tokens.js";
+
+export interface HookPayload {
+  hookEventName?: string;
+  conversationId?: string;
+  transcriptPath?: string;
+  cwd?: string;
+  workspacePaths?: string[];
+  invocationNum?: number;
+  lastUserInput?: string;
+  toolCall?: {
+    id?: string;
+    name?: string;
+    args?: Record<string, unknown>;
+  };
+  error?: string;
+}
+
+export interface HookOptions {
+  windowTokens?: number;
+  warnRatio?: number;
+  compactRatio?: number;
+  cooldownInvocations?: number;
+  stateDir?: string;
+}
+
+interface ConversationHookState {
+  lastAlertedLevel?: "warning" | "critical";
+  lastAlertInvocation?: number;
+  lastCheckpointPath?: string;
+  toolCallCount: number;
+  errorCount: number;
+}
+
+function getDefaultStateDir(): string {
+  return path.join(os.homedir(), ".token-saver", "hooks-state");
+}
+
+function loadHookState(stateDir: string, conversationId: string): ConversationHookState {
+  const safeId = conversationId.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const p = path.join(stateDir, `${safeId}.json`);
+  try {
+    if (fs.existsSync(p)) {
+      return JSON.parse(fs.readFileSync(p, "utf-8")) as ConversationHookState;
+    }
+  } catch {
+    // ignore corrupt state
+  }
+  return { toolCallCount: 0, errorCount: 0 };
+}
+
+function saveHookState(stateDir: string, conversationId: string, state: ConversationHookState): void {
+  try {
+    fs.mkdirSync(stateDir, { recursive: true });
+    const safeId = conversationId.replace(/[^a-zA-Z0-9._-]/g, "_");
+    fs.writeFileSync(path.join(stateDir, `${safeId}.json`), JSON.stringify(state), "utf-8");
+  } catch {
+    // non-fatal
+  }
+}
+
+/**
+ * Process a single hook payload and return the JSON response expected by the harness.
+ */
+export function processHookPayload(
+  payload: HookPayload,
+  options: HookOptions = {},
+): Record<string, unknown> {
+  const event = payload.hookEventName ?? "";
+  const convId = payload.conversationId || "default";
+  const cwd = payload.cwd || payload.workspacePaths?.[0] || process.cwd();
+  const windowTokens = options.windowTokens ?? 200_000;
+  const warnRatio = options.warnRatio ?? 0.6;
+  const compactRatio = options.compactRatio ?? 0.75;
+  const cooldown = options.cooldownInvocations ?? 8;
+  const stateDir = options.stateDir ?? getDefaultStateDir();
+
+  if (event === "SessionStart") {
+    const latest = loadLatestCheckpoint(cwd);
+    if (latest) {
+      try {
+        const ageMs = Date.now() - fs.statSync(latest.path).mtimeMs;
+        if (ageMs <= 24 * 60 * 60 * 1000) {
+          return {
+            injectSteps: [
+              {
+                systemMessage: {
+                  systemMessage: `[Token Saver] Recent context checkpoint available at ${latest.path}. Call context_compact(action="resume") if continuing prior work.`,
+                },
+              },
+            ],
+          };
+        }
+      } catch {
+        // ignore stat errors
+      }
+    }
+    return {};
+  }
+
+  if (event === "PostToolUse") {
+    const state = loadHookState(stateDir, convId);
+    state.toolCallCount += 1;
+    if (payload.error) state.errorCount += 1;
+    saveHookState(stateDir, convId, state);
+    return {};
+  }
+
+  if (event === "PreInvocation") {
+    const transcriptPath = payload.transcriptPath;
+    if (!transcriptPath || !fs.existsSync(transcriptPath)) {
+      return {};
+    }
+
+    const invNum = payload.invocationNum ?? 0;
+    const state = loadHookState(stateDir, convId);
+
+    // Fast byte pre-check: 1 token ≈ 4 chars; JSONL metadata adds ~1.5x overhead.
+    // Skip reading file if well below warn threshold.
+    const byteThresholdHint = windowTokens * warnRatio * 2.5;
+    let fileSize = 0;
+    try {
+      fileSize = fs.statSync(transcriptPath).size;
+    } catch {
+      return {};
+    }
+
+    if (fileSize < byteThresholdHint) {
+      return {};
+    }
+
+    let raw = "";
+    try {
+      raw = fs.readFileSync(transcriptPath, "utf-8");
+    } catch {
+      return {};
+    }
+
+    // Measure normalized conversation tokens cleanly
+    const compacted = compactTranscript(raw, {
+      targetTokens: 4000,
+      preserveRecentTurns: 4,
+      title: `Auto-Checkpoint (${convId})`,
+    });
+
+    const estTokens = compacted.originalTokens || estimateTokens(raw);
+    const ratio = estTokens / Math.max(1, windowTokens);
+
+    if (ratio < warnRatio) {
+      return {};
+    }
+
+    const level: "warning" | "critical" = ratio >= compactRatio ? "critical" : "warning";
+    const lastInv = state.lastAlertInvocation ?? -999;
+
+    // Cooldown check: only re-alert if escalated from warning -> critical OR cooldown elapsed
+    const escalated = level === "critical" && state.lastAlertedLevel === "warning";
+    if (!escalated && invNum - lastInv < cooldown) {
+      return {};
+    }
+
+    const saved = saveCheckpoint(compacted.compactedMarkdown, {
+      cwd,
+      id: `auto-${convId}`,
+    });
+
+    state.lastAlertedLevel = level;
+    state.lastAlertInvocation = invNum;
+    state.lastCheckpointPath = saved.path;
+    saveHookState(stateDir, convId, state);
+
+    const pct = (ratio * 100).toFixed(0);
+    const prefix = level === "critical" ? "CRITICAL" : "Notice";
+    const actionHint =
+      level === "critical"
+        ? "Recommend running `/compact` or resuming a fresh session from the saved checkpoint."
+        : "Checkpoint saved proactively so you can compact cleanly anytime.";
+
+    return {
+      injectSteps: [
+        {
+          systemMessage: {
+            systemMessage: `[Token Saver ${prefix}] Context at ${pct}% (~${estTokens.toLocaleString()} / ${windowTokens.toLocaleString()} tokens). Auto-compacted snapshot saved to ${saved.path} (~${saved.tokens} tok, ${compacted.reductionPercent} smaller). ${actionHint}`,
+          },
+        },
+      ],
+    };
+  }
+
+  return {};
+}
+
+export interface InstallHooksResult {
+  hooksPath: string;
+  command: string;
+  events: string[];
+}
+
+/**
+ * Install or update Antigravity `hooks.json` with Token Saver's lifecycle hooks.
+ */
+export function installAntigravityHooks(options: {
+  hooksPath: string;
+  windowTokens?: number;
+  warnRatio?: number;
+  compactRatio?: number;
+  cliPath?: string;
+}): InstallHooksResult {
+  const cliJs =
+    options.cliPath ??
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "cli.js");
+
+  const windowFlag = options.windowTokens ? ` --window ${options.windowTokens}` : "";
+  const warnFlag = options.warnRatio ? ` --warn ${options.warnRatio}` : "";
+  const compactFlag = options.compactRatio ? ` --compact ${options.compactRatio}` : "";
+  const command = `"${process.execPath}" "${cliJs}" hook${windowFlag}${warnFlag}${compactFlag}`;
+
+  let existing: Record<string, unknown> = {};
+  if (fs.existsSync(options.hooksPath)) {
+    try {
+      existing = JSON.parse(fs.readFileSync(options.hooksPath, "utf-8")) as Record<string, unknown>;
+    } catch {
+      existing = {};
+    }
+  }
+
+  existing["token-saver-context-guard"] = {
+    enabled: true,
+    SessionStart: [{ type: "command", command, timeout: 5 }],
+    PreInvocation: [{ type: "command", command, timeout: 10 }],
+    PostToolUse: [
+      {
+        matcher: "*",
+        hooks: [{ type: "command", command, timeout: 5 }],
+      },
+    ],
+  };
+
+  fs.mkdirSync(path.dirname(options.hooksPath), { recursive: true });
+  fs.writeFileSync(options.hooksPath, JSON.stringify(existing, null, 2), "utf-8");
+
+  return {
+    hooksPath: options.hooksPath,
+    command,
+    events: ["SessionStart", "PreInvocation", "PostToolUse"],
+  };
+}

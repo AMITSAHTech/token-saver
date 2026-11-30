@@ -297,12 +297,12 @@ The other 610,000 tokens were RE-PROCESSING old history.
 
 ### 5.4 Automation Opportunities
 
-- [ ] **ISSUE-13:** Automatic context compaction when window exceeds threshold
-- [ ] **ISSUE-14:** Tool output size limiter (cap output at N tokens, truncate/summarize)
+- [x] **ISSUE-13:** Automatic context compaction when window exceeds threshold *(Implemented in `src/context/compactor.ts`, `src/tools/context-compact.ts`, and `src/hooks/lifecycle-hook.ts`)*
+- [x] **ISSUE-14:** Tool output size limiter (cap output at N tokens, truncate/summarize) *(Implemented via `src/utils/output-guard.ts` + CCR cache spill)*
 - [ ] **ISSUE-15:** History pruning — drop raw tool outputs after they've been "used"
 - [ ] **ISSUE-16:** Scratchpad/notepad system — write findings to file, not context
-- [ ] **ISSUE-17:** Sliding window with sticky summaries for long sessions
-- [ ] **ISSUE-18:** Turn-level token budgeting (hard caps per component)
+- [x] **ISSUE-17:** Sliding window with sticky summaries for long sessions *(Implemented via recent-turn window + sticky goals/files/errors in `compactor.ts`)*
+- [x] **ISSUE-18:** Turn-level token budgeting (hard caps per component) *(Implemented via `src/context/tracker.ts` + `context_budget`)*
 
 ---
 
@@ -570,8 +570,8 @@ the ONLY comprehensive solution.**
 | # | Issue | Category | Status |
 |---|-------|----------|--------|
 | ISSUE-07 | Dynamic tool schema filtering proxy | MCP Bloat | ✅ DONE (`src/proxy/*`, `token-saver proxy`, `token-saver import-mcp`) |
-| ISSUE-13 | Auto context compaction at threshold | Context Inflation | 📋 TODO |
-| ISSUE-14 | Tool output size limiter (cap tokens) | Context Inflation | ✅ PARTIAL (upstream output guard + CCR cache spill in `gateway.ts`) |
+| ISSUE-13 | Auto context compaction at threshold | Context Inflation | ✅ DONE (`src/context/*`, `src/hooks/lifecycle-hook.ts`, `context_compact`) |
+| ISSUE-14 | Tool output size limiter (cap tokens) | Context Inflation | ✅ DONE (`src/utils/output-guard.ts` + CCR cache spill across tools & proxy) |
 | ISSUE-19 | Duplicate tool call detector & blocker | Retry Loops | 📋 TODO |
 | ISSUE-22 | Stack trace / error message compressor | Output Verbosity | ✅ PARTIAL (compress_output exists) |
 | ISSUE-25 | Shell output interceptor middleware | Output Verbosity | 📋 TODO |

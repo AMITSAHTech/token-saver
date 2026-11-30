@@ -33,6 +33,14 @@ When this plugin is active, follow these rules to minimize token consumption:
   summaries that you've already performed in this session.
 - **ALWAYS** store important computed results in `token_cache` for later reuse.
 
+### Context Budget & Compaction
+- Check `context_budget` when working on long multi-step tasks; if pressure
+  reaches `warning` or `critical`, save state with
+  `context_compact(action="checkpoint")` or compact transcripts with
+  `context_compact(action="compact")`.
+- At the start of a continuation session, check `context_compact(action="resume")`
+  before re-exploring the codebase from scratch.
+
 ### Dynamic MCP Gateway (When `discover_tools` is present)
 - **ALWAYS** call `discover_tools` first when you need an external/MCP tool
   (GitHub, Postgres, Supabase, Firebase, Slack, etc.) instead of guessing

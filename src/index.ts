@@ -19,6 +19,7 @@ import { registerSummarizeDirTool } from "./tools/summarize-dir.js";
 import { registerBatchReadTool } from "./tools/batch-read.js";
 import { registerDiffSummaryTool } from "./tools/diff-summary.js";
 import { registerCacheTool } from "./tools/cache.js";
+import { registerContextCompactTool } from "./tools/context-compact.js";
 
 export const PACKAGE_VERSION = "0.2.0";
 
@@ -41,6 +42,7 @@ export function createLocalMcpServer(): McpServer {
   registerBatchReadTool(server);
   registerDiffSummaryTool(server);
   registerCacheTool(server);
+  registerContextCompactTool(server);
 
   return server;
 }

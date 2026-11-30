@@ -1,0 +1,31 @@
+{
+  "token-saver-context-guard": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "npx -y token-saver hook",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "npx -y token-saver hook --window 200000 --warn 0.60 --compact 0.75",
+        "timeout": 10
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx -y token-saver hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

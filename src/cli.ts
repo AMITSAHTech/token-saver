@@ -13,6 +13,8 @@ import {
 } from "./proxy/config.js";
 import { createGatewayServer, startProxyServer } from "./proxy/gateway.js";
 import type { ProxyMode } from "./proxy/types.js";
+import { analyzeTranscript, compactTranscript, saveCheckpoint } from "./context/compactor.js";
+import { installAntigravityHooks, processHookPayload, type HookPayload } from "./hooks/lifecycle-hook.js";
 
 const args = process.argv.slice(2);
 
@@ -34,9 +36,12 @@ function printHelp(): void {
 token-saver v${PACKAGE_VERSION} — AI Agent Token Optimization MCP Server & Proxy
 
 Usage:
-  token-saver                              Start standard 9-tool MCP server on stdio
+  token-saver                              Start standard MCP server on stdio
   token-saver proxy [options]              Start Dynamic Tool Filtering Proxy MCP server
   token-saver import-mcp [options]         Import existing MCP servers into proxy.json
+  token-saver compact <file> [options]     Compact a .jsonl/.json/.md transcript offline
+  token-saver hook [options]               Run stdin/stdout lifecycle hook (Antigravity/Claude)
+  token-saver install-hooks [options]      Install Antigravity hooks.json for auto context compaction
   token-saver stats [--config <path>]      Measure schema token savings for configured upstreams
 
 Proxy Options:
@@ -49,6 +54,16 @@ Import Options:
   --mode <hybrid|gateway|dynamic>          Proxy mode for generated config (default: hybrid)
   --lazy                                   Mark imported upstream servers as lazy (spawn on first call)
   --apply                                  Rewrite source mcp_config.json to route through token-saver proxy (creates .bak backup)
+
+Compact / Hook Options:
+  --target-tokens <n>                      Target token budget for compaction (default: 4000)
+  --preserve-recent <n>                    Recent turns to keep in full detail (default: 4)
+  --analyze                                Analyze token waste without compacting
+  --out <path>                             Save compacted checkpoint to a specific file
+  --window <n>                             Context window size for hook threshold (default: 200000)
+  --warn <ratio>                           Warning threshold ratio (default: 0.60)
+  --compact <ratio>                        Critical compaction ratio (default: 0.75)
+  --project                                Install hooks into ./.agents/hooks.json (default: ~/.gemini/config/hooks.json)
 
 Examples:
   token-saver import-mcp                   Preview & generate ~/.token-saver/proxy.json from detected MCP config
@@ -153,7 +168,73 @@ async function main(): Promise<void> {
     return;
   }
 
-  // Default: standard 9-tool MCP server
+  if (subcommand === "compact") {
+    const targetFile = args[1];
+    if (!targetFile || !fs.existsSync(targetFile)) {
+      console.error("Usage: token-saver compact <transcript-file> [--target-tokens 4000] [--analyze] [--out <file>]");
+      process.exit(1);
+    }
+    const raw = fs.readFileSync(targetFile, "utf-8");
+    if (hasFlag("--analyze")) {
+      const a = analyzeTranscript(raw);
+      console.log(JSON.stringify(a, null, 2));
+      return;
+    }
+    const targetTokens = Number(getFlagValue("--target-tokens")) || 4000;
+    const preserveRecent = Number(getFlagValue("--preserve-recent")) || 4;
+    const res = compactTranscript(raw, { targetTokens, preserveRecentTurns: preserveRecent });
+    const outPath = getFlagValue("--out");
+    if (outPath) {
+      fs.mkdirSync(path.dirname(outPath), { recursive: true });
+      fs.writeFileSync(outPath, res.compactedMarkdown, "utf-8");
+      console.log(`✅ Compacted ${res.originalTokens} -> ${res.compactedTokens} tokens (${res.reductionPercent} reduction) -> ${outPath}`);
+    } else {
+      const saved = saveCheckpoint(res.compactedMarkdown);
+      console.log(`✅ Compacted ${res.originalTokens} -> ${res.compactedTokens} tokens (${res.reductionPercent} reduction) -> ${saved.path}\n`);
+      console.log(res.compactedMarkdown);
+    }
+    return;
+  }
+
+  if (subcommand === "hook") {
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+    }
+    const stdinText = Buffer.concat(chunks).toString("utf-8").trim();
+    if (!stdinText) {
+      console.log("{}");
+      return;
+    }
+    const payload = JSON.parse(stdinText) as HookPayload;
+    const out = processHookPayload(payload, {
+      windowTokens: Number(getFlagValue("--window")) || undefined,
+      warnRatio: Number(getFlagValue("--warn")) || undefined,
+      compactRatio: Number(getFlagValue("--compact")) || undefined,
+    });
+    console.log(JSON.stringify(out));
+    return;
+  }
+
+  if (subcommand === "install-hooks") {
+    const isProject = hasFlag("--project");
+    const hooksPath = isProject
+      ? path.join(process.cwd(), ".agents", "hooks.json")
+      : path.join(os.homedir(), ".gemini", "config", "hooks.json");
+
+    const installed = installAntigravityHooks({
+      hooksPath,
+      windowTokens: Number(getFlagValue("--window")) || undefined,
+      warnRatio: Number(getFlagValue("--warn")) || undefined,
+      compactRatio: Number(getFlagValue("--compact")) || undefined,
+    });
+    console.log(`✅ Installed Token Saver lifecycle hooks into ${installed.hooksPath}`);
+    console.log(`   Events: ${installed.events.join(", ")}`);
+    console.log(`   Command: ${installed.command}`);
+    return;
+  }
+
+  // Default: standard MCP server
   await startStandaloneServer();
 }
 

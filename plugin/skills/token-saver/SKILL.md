@@ -26,6 +26,8 @@ file reading, and output processing.
 | `batch_read` | Multi-file read in one call | Eliminates N-1 round-trips |
 | `diff_summary` | Structured git diff summary | 80-95% vs raw diff |
 | `token_cache` | Session result caching | Eliminates re-computation |
+| `context_compact` | Compact transcripts & save/resume checkpoints | 70-95% history reduction |
+| `context_budget` | Track session context pressure & top consumers | Prevents context rot |
 
 ### Dynamic Tool Filtering Gateway Tools (when running `token-saver proxy`)
 

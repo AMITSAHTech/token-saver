@@ -9,6 +9,8 @@ import { z } from "zod";
 import fs from "node:fs";
 import path from "node:path";
 import { estimateTokens, formatTokenSavings } from "../utils/tokens.js";
+import { guardTextOutput } from "../utils/output-guard.js";
+import { sessionTracker } from "../context/tracker.js";
 
 export function registerSmartReadTool(server: McpServer): void {
   server.tool(
@@ -24,8 +26,9 @@ export function registerSmartReadTool(server: McpServer): void {
       tail: z.number().optional().describe("Read last N lines only"),
       strip_comments: z.boolean().optional().default(false).describe("Remove comment-only lines"),
       strip_blank_lines: z.boolean().optional().default(false).describe("Remove blank lines"),
+      max_tokens: z.number().optional().default(4000).describe("Cap output tokens and spill excess to token_cache (0 = unlimited, default: 4000)"),
     },
-    async ({ path: filePath, start_line, end_line, pattern, context_lines, head, tail, strip_comments, strip_blank_lines }) => {
+    async ({ path: filePath, start_line, end_line, pattern, context_lines, head, tail, strip_comments, strip_blank_lines, max_tokens }) => {
       if (!fs.existsSync(filePath)) {
         return { content: [{ type: "text" as const, text: `Error: File not found: ${filePath}` }] };
       }
@@ -96,10 +99,17 @@ export function registerSmartReadTool(server: McpServer): void {
       }
       if (strip_blank_lines) lines = lines.filter((l) => l.trim().length > 0);
 
-      const result = lines.join("\n");
-      const savings = formatTokenSavings(fullTokens, estimateTokens(result));
+      const rawResult = lines.join("\n");
+      const guarded = guardTextOutput(rawResult, `smart_read:${path.basename(filePath)}`, max_tokens ?? 4000);
+      const savings = formatTokenSavings(fullTokens, guarded.finalTokens);
+      sessionTracker.recordToolCall({
+        tool: "smart_read",
+        tokensEmitted: guarded.finalTokens,
+        tokensSaved: Math.max(0, fullTokens - guarded.finalTokens),
+        filePath,
+      });
       return {
-        content: [{ type: "text" as const, text: `# ${path.basename(filePath)} (${totalLines} lines total)\n# ${savings}\n\n${result}` }],
+        content: [{ type: "text" as const, text: `# ${path.basename(filePath)} (${totalLines} lines total)\n# ${savings}\n\n${guarded.text}` }],
       };
     },
   );

@@ -21,7 +21,8 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { createLocalMcpServer, PACKAGE_VERSION } from "../index.js";
 import { estimateTokens } from "../utils/tokens.js";
-import { cacheSet } from "../utils/cache.js";
+import { guardCallToolResult } from "../utils/output-guard.js";
+import { sessionTracker } from "../context/tracker.js";
 import { ToolSearchIndex } from "./indexer.js";
 import { estimateToolSchemaTokens } from "./sanitizer.js";
 import { UpstreamManager, type TransportFactory } from "./upstream-manager.js";
@@ -164,68 +165,6 @@ function textResult(text: string, isError = false): CallToolResult {
   };
 }
 
-/**
- * Guard against oversized upstream responses flooding the conversation context.
- * Preserves the full raw output in `token_cache` (reversible CCR pattern).
- */
-function guardOutputSize(
-  result: CallToolResult,
-  toolName: string,
-  maxTokens: number,
-): { result: CallToolResult; savedTokens: number } {
-  if (!maxTokens || maxTokens <= 0) {
-    return { result, savedTokens: 0 };
-  }
-
-  const textBlocks = result.content.filter((c) => c.type === "text") as Array<{
-    type: "text";
-    text: string;
-  }>;
-  if (textBlocks.length === 0) return { result, savedTokens: 0 };
-
-  const combined = textBlocks.map((b) => b.text).join("\n");
-  const totalTokens = estimateTokens(combined);
-  if (totalTokens <= maxTokens) {
-    return { result, savedTokens: 0 };
-  }
-
-  const cacheKey = `upstream_raw:${toolName}:${Date.now()}`;
-  cacheSet(cacheKey, combined, totalTokens - maxTokens);
-
-  const lines = combined.split("\n");
-  const maxChars = maxTokens * 4;
-  let headStr: string;
-  let tailStr = "";
-
-  if (lines.length > 20) {
-    const keepLines = Math.max(10, Math.floor((maxChars / combined.length) * lines.length));
-    const headCount = Math.ceil(keepLines * 0.65);
-    const tailCount = Math.max(3, keepLines - headCount);
-    headStr = lines.slice(0, headCount).join("\n");
-    tailStr = lines.slice(-tailCount).join("\n");
-  } else {
-    const half = Math.floor(maxChars * 0.6);
-    headStr = combined.slice(0, half);
-    tailStr = combined.slice(-Math.floor(maxChars * 0.3));
-  }
-
-  const omittedTokens = totalTokens - estimateTokens(headStr + tailStr);
-  const notice =
-    `[Token Saver Output Guard: capped ${toolName} response from ~${totalTokens} to ~${maxTokens} tokens; saved ~${Math.max(0, omittedTokens)} tokens. ` +
-    `Full raw payload cached at token_cache key "${cacheKey}"]`;
-
-  const truncatedText = `${notice}\n\n${headStr}\n\n... (${Math.max(0, omittedTokens)} tokens omitted) ...\n\n${tailStr}`;
-
-  const nonTextBlocks = result.content.filter((c) => c.type !== "text");
-  return {
-    result: {
-      ...result,
-      content: [{ type: "text", text: truncatedText }, ...nonTextBlocks],
-    },
-    savedTokens: Math.max(0, omittedTokens),
-  };
-}
-
 export interface GatewayHandle {
   server: Server;
   upstreamManager: UpstreamManager;
@@ -358,9 +297,14 @@ export async function createGatewayServer(
     upstreamCallsCount += 1;
 
     const cap = maxOutputOverride !== undefined ? maxOutputOverride : config.maxOutputTokens;
-    const { result, savedTokens } = guardOutputSize(rawResult, tool.qualifiedName, cap);
-    cumulativeOutputTokensSaved += savedTokens;
-    return result;
+    const guarded = guardCallToolResult(rawResult, tool.qualifiedName, cap);
+    cumulativeOutputTokensSaved += guarded.savedTokens;
+    sessionTracker.recordToolCall({
+      tool: tool.qualifiedName,
+      tokensEmitted: guarded.finalTokens,
+      tokensSaved: guarded.savedTokens,
+    });
+    return guarded.result;
   }
 
   function resolveOrError(name: string): { tool?: IndexedTool; error?: string } {
