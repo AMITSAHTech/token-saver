@@ -30,6 +30,7 @@ file reading, and output processing.
 | `context_budget` | Track session context pressure & top consumers | Prevents context rot |
 | `loop_guard` | Detect duplicate failed retries, classify errors & break loops | Eliminates retry storms |
 | `smart_exec` | Run shell commands with automatic domain-aware compression | 70-95% terminal savings |
+| `prompt_cache` | Audit/optimize prompts & schemas for KV cache hits | Up to 90% cached input discount |
 
 ### Dynamic Tool Filtering Gateway Tools (when running `token-saver proxy`)
 

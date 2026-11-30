@@ -50,6 +50,11 @@ When this plugin is active, follow these rules to minimize token consumption:
 - When a command or tool fails repeatedly, use `loop_guard(action="classify_error", error_text=...)`
   or `symbol_lookup` / `smart_read` on the failing line instead of blind retries.
 
+### Prompt Cache Hygiene
+- Never embed volatile timestamps, UUIDs, or step counters at the top of static
+  system instructions or rule files (`AGENTS.md`, `GEMINI.md`); run
+  `prompt_cache(action="audit_workspace")` when configuring a project.
+
 ### Dynamic MCP Gateway (When `discover_tools` is present)
 - **ALWAYS** call `discover_tools` first when you need an external/MCP tool
   (GitHub, Postgres, Supabase, Firebase, Slack, etc.) instead of guessing

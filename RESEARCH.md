@@ -442,10 +442,10 @@ are billed at 10-25% of normal rate and skip prefill computation.
 
 ### 9.3 Automation Opportunities
 
-- [ ] **ISSUE-36:** Prompt structure optimizer — ensure static-first, dynamic-last ordering
-- [ ] **ISSUE-37:** Tool schema stabilizer — deterministic ordering to maximize cache hits
-- [ ] **ISSUE-38:** Cache hit rate monitor — track and alert on cache miss spikes
-- [ ] **ISSUE-39:** Dynamic content isolator — quarantine changing content to prompt suffix
+- [x] **ISSUE-36:** Prompt structure optimizer — ensure static-first, dynamic-last ordering *(Implemented in `src/cache/prompt-optimizer.ts` + `prompt_cache`)*
+- [x] **ISSUE-37:** Tool schema stabilizer — deterministic ordering to maximize cache hits *(Implemented via `stabilizeTools()` + sorted gateway schemas)*
+- [x] **ISSUE-38:** Cache hit rate monitor — track and alert on cache miss spikes *(Implemented via `CacheHitMonitor` in `prompt-optimizer.ts`)*
+- [x] **ISSUE-39:** Dynamic content isolator — quarantine changing content to prompt suffix *(Implemented via `optimizePromptPayload()`)*
 
 ---
 
@@ -495,6 +495,7 @@ in the same session:
 | **RTK (Rust Token Killer)** | Shell output compression | Terminal interceptor | Shell-only, doesn't address file reading or MCP |
 | **Caveman** | Output brevity | Agent prompt skill | Just a prompt instruction, no tooling |
 | **Repomix / Aider Repo Maps** | Repo structure mapping | Compressed repo map | Not an MCP server, limited to structure only |
+| **ppgranger/token-saver** | CLI output compression | 36 priority-ordered processors, `can_handle()` + ratio fallback, command-chain splitting (`&&`), `clean()` pass, Delta Mode across test/lint runs | CLI-only; add Delta Mode, chain splitting, & K8s/Docker/Terraform processors to our `src/shell/compressor.ts` |
 
 ### 11.2 What's Missing in the Market
 
@@ -575,7 +576,7 @@ the ONLY comprehensive solution.**
 | ISSUE-19 | Duplicate tool call detector & blocker | Retry Loops | ✅ DONE (`src/guards/loop-guard.ts`, `PreToolUse` hook, `gateway.ts`, `loop_guard`) |
 | ISSUE-22 | Stack trace / error message compressor | Output Verbosity | ✅ DONE (`compressStackTrace` + `extractErrors` in `src/shell/compressor.ts`) |
 | ISSUE-25 | Shell output interceptor middleware | Output Verbosity | ✅ DONE (`token-saver exec`, `smart_exec`, `PreToolUse` overwrite) |
-| ISSUE-36 | Prompt structure optimizer for caching | Cache Misses | 📋 TODO |
+| ISSUE-36 | Prompt structure optimizer for caching | Cache Misses | ✅ DONE (`src/cache/prompt-optimizer.ts`, `prompt_cache`, `token-saver cache-audit`) |
 
 ### 🟠 P1 — High (Build in v0.3)
 
@@ -623,9 +624,9 @@ the ONLY comprehensive solution.**
 | ISSUE-32 | Subagent brief optimizer | Subagent Overhead | 📋 TODO |
 | ISSUE-33 | Return value compressor | Subagent Overhead | 📋 TODO |
 | ISSUE-35 | Background poll optimizer | Subagent Overhead | 📋 TODO |
-| ISSUE-37 | Tool schema stable ordering | Cache Misses | 📋 TODO |
-| ISSUE-38 | Cache hit rate analytics dashboard | Cache Misses | 📋 TODO |
-| ISSUE-39 | Dynamic content isolator | Cache Misses | 📋 TODO |
+| ISSUE-37 | Tool schema stable ordering | Cache Misses | ✅ DONE (`stabilizeTools()` + sorted gateway schemas) |
+| ISSUE-38 | Cache hit rate analytics dashboard | Cache Misses | ✅ DONE (`CacheHitMonitor` + `prompt_cache(monitor_status)`) |
+| ISSUE-39 | Dynamic content isolator | Cache Misses | ✅ DONE (`optimizePromptPayload()` suffix isolation) |
 | ISSUE-43 | Cross-turn persistent memory | Re-computation | 📋 TODO |
 
 ---

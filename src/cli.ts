@@ -17,6 +17,7 @@ import type { ProxyMode } from "./proxy/types.js";
 import { analyzeTranscript, compactTranscript, saveCheckpoint } from "./context/compactor.js";
 import { installAntigravityHooks, processHookPayload, type HookPayload } from "./hooks/lifecycle-hook.js";
 import { compressShellOutput } from "./shell/compressor.js";
+import { auditWorkspaceForCaching } from "./cache/prompt-optimizer.js";
 
 const args = process.argv.slice(2);
 
@@ -45,6 +46,7 @@ Usage:
   token-saver compact <file> [options]     Compact a .jsonl/.json/.md transcript offline
   token-saver hook [options]               Run stdin/stdout lifecycle hook (Antigravity/Claude)
   token-saver install-hooks [options]      Install Antigravity hooks.json for auto context & shell optimization
+  token-saver cache-audit [dir]            Audit rules/MCP configs for KV prompt-cache breakers
   token-saver stats [--config <path>]      Measure schema token savings for configured upstreams
 
 Proxy Options:
@@ -278,6 +280,24 @@ async function main(): Promise<void> {
     console.log(`✅ Installed Token Saver lifecycle hooks into ${installed.hooksPath}`);
     console.log(`   Events: ${installed.events.join(", ")}`);
     console.log(`   Command: ${installed.command}`);
+    return;
+  }
+
+  if (subcommand === "cache-audit") {
+    const dir = args[1] && !args[1].startsWith("-") ? path.resolve(args[1]) : process.cwd();
+    const res = auditWorkspaceForCaching(dir);
+    console.log(`Workspace Prompt Cache Audit (${dir}) — Score: ${res.overallScore}/100`);
+    console.log(`Scanned ${res.filesScanned.length} file(s): ${res.filesScanned.join(", ") || "none"}`);
+    if (res.findings.length === 0) {
+      console.log("✅ No cache-breaking dynamic prefixes or unsorted tool configs detected.");
+    } else {
+      for (const f of res.findings) {
+        console.log(`\n📄 ${f.file}`);
+        for (const iss of f.issues) {
+          console.log(`  [${iss.severity.toUpperCase()}] ${iss.code} (${iss.location}): ${iss.recommendation}`);
+        }
+      }
+    }
     return;
   }
 

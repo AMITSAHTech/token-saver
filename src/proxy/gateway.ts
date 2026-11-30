@@ -25,7 +25,8 @@ import { guardCallToolResult } from "../utils/output-guard.js";
 import { sessionTracker } from "../context/tracker.js";
 import { LoopGuard } from "../guards/loop-guard.js";
 import { ToolSearchIndex } from "./indexer.js";
-import { estimateToolSchemaTokens } from "./sanitizer.js";
+import { estimateToolSchemaTokens, sortObjectKeys } from "./sanitizer.js";
+import { computePrefixHash } from "../cache/prompt-optimizer.js";
 import { UpstreamManager, type TransportFactory } from "./upstream-manager.js";
 import type { GatewayStats, IndexedTool, ProxyConfig } from "./types.js";
 
@@ -246,11 +247,11 @@ export async function createGatewayServer(
 
     // If no upstreams are configured and nothing is gated, avoid adding unused gateway meta-tool overhead
     if (!hasUpstreamServers && hiddenCount === 0 && config.mode === "hybrid") {
-      return pinnedIndexed;
+      return pinnedIndexed.map((t) => sortObjectKeys(t) as Tool);
     }
 
-    // Deterministic order: fixed 5 gateway tools first, then sorted pinned tools
-    return [...GATEWAY_TOOLS, ...pinnedIndexed];
+    // Deterministic order + canonical sorted keys for 100% KV prompt-cache stability
+    return [...GATEWAY_TOOLS, ...pinnedIndexed].map((t) => sortObjectKeys(t) as Tool);
   }
 
   function getStats(): GatewayStats {
@@ -633,6 +634,7 @@ export async function createGatewayServer(
       }
 
       const st = getStats();
+      const prefixHash = computePrefixHash({ tools: getExposedTools() });
       if (action === "servers") {
         const srvLines = st.servers.map((s) => {
           const errNote = s.lastError ? ` — ${s.lastError}` : "";
@@ -650,6 +652,7 @@ export async function createGatewayServer(
             `- **Raw catalog cost/turn:** ~${st.rawCatalogTokensPerTurn} tokens (${st.totalIndexedTools} tools)`,
             `- **Active gateway cost/turn:** ~${st.exposedTokensPerTurn} tokens (${st.exposedToolsCount} exposed tools; 5 gateway meta-tools ~${gatewayToolsTokens} tokens)`,
             `- **Saved per turn:** ~${st.savedTokensPerTurn} tokens (**${st.reductionPercent}** schema reduction)`,
+            `- **Stable prefix hash:** \`${prefixHash}\``,
             `- **Upstream tool executions:** ${st.upstreamCallsCount}`,
             `- **Estimated cumulative session savings:** ~${st.cumulativeTokensSavedEstimate} tokens`,
           ].join("\n"),
@@ -664,7 +667,7 @@ export async function createGatewayServer(
         [
           `# Gateway Status [mode=${st.mode}]`,
           `- Tools: ${st.totalIndexedTools} indexed | ${st.exposedToolsCount} exposed | ${st.hiddenToolsCount} gated`,
-          `- Schema savings: ~${st.savedTokensPerTurn} tokens/turn (${st.reductionPercent} reduction)`,
+          `- Schema savings: ~${st.savedTokensPerTurn} tokens/turn (${st.reductionPercent} reduction) | Prefix hash: \`${prefixHash}\``,
           `- Servers: ${srvSummary || "none (local tools only)"}`,
         ].join("\n"),
       );
