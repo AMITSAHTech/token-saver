@@ -474,8 +474,8 @@ in the same session:
 
 ### 10.3 Automation Opportunities
 
-- [ ] **ISSUE-40:** Session-level operation cache (key-value with TTL)
-- [ ] **ISSUE-41:** File content fingerprinting — skip re-read if unchanged
+- [x] **ISSUE-40:** Session-level operation cache (key-value with TTL) *(Disk-backed LRU cache in `src/utils/cache.ts` + `token_cache`)*
+- [x] **ISSUE-41:** File content fingerprinting — skip re-read if unchanged *(SHA-256 `FileFingerprintTracker` in `smart_read`, `batch_read` & `PreToolUse` hook)*
 - [ ] **ISSUE-42:** Computation ledger — log what was computed, check before re-doing
 - [ ] **ISSUE-43:** Cross-turn memory — persistent scratchpad for session state
 
@@ -588,8 +588,8 @@ the ONLY comprehensive solution.**
 | ISSUE-21 | Circuit breaker for retry loops | Retry Loops | ✅ DONE (`LoopGuard` circuit breaker + `PreToolUse` hook) |
 | ISSUE-26 | Git output structured formatter | Output Verbosity | ✅ DONE (`diff_summary` + `parseGitOutput`) |
 | ISSUE-27 | Test result parser (pass/fail + failures) | Output Verbosity | ✅ DONE (`parseTestRunner` in `src/shell/compressor.ts`) |
-| ISSUE-40 | Session-level operation cache | Re-computation | ✅ PARTIAL (token_cache exists) |
-| ISSUE-41 | File content fingerprinting (skip re-reads) | Re-computation | 📋 TODO |
+| ISSUE-40 | Session-level operation cache | Re-computation | ✅ DONE (`src/utils/cache.ts` disk-backed LRU + `token_cache`) |
+| ISSUE-41 | File content fingerprinting (skip re-reads) | Re-computation | ✅ DONE (`src/utils/file-fingerprint.ts`, `smart_read`, `batch_read`, `PreToolUse` hook) |
 
 ### 🟡 P2 — Medium (Build in v0.4)
 

@@ -6,6 +6,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { cacheGet, cacheSet, cacheStats, cacheClear } from "../utils/cache.js";
+import { sharedFileFingerprints } from "../utils/file-fingerprint.js";
 import { estimateTokens } from "../utils/tokens.js";
 
 export function registerCacheTool(server: McpServer): void {
@@ -33,11 +34,24 @@ export function registerCacheTool(server: McpServer): void {
         }
         case "stats": {
           const stats = cacheStats();
-          return { content: [{ type: "text" as const, text: `# Token Cache Stats\n\nEntries: ${stats.size}\nEstimated tokens saved: ${stats.totalTokensSaved}\n${stats.hitRate}` }] };
+          const fpStats = sharedFileFingerprints.getStats();
+          return {
+            content: [
+              {
+                type: "text" as const,
+                text: [
+                  `# Token Cache & Fingerprint Stats`,
+                  `- **Operation cache:** ${stats.size} entries (~${stats.totalTokensSaved} tokens saved)`,
+                  `- **File fingerprints:** ${fpStats.trackedSlices} tracked slices | ${fpStats.skippedReads} redundant re-reads skipped (~${fpStats.tokensSaved} tokens saved)`,
+                ].join("\n"),
+              },
+            ],
+          };
         }
         case "clear": {
           cacheClear();
-          return { content: [{ type: "text" as const, text: "Cache cleared." }] };
+          sharedFileFingerprints.clear();
+          return { content: [{ type: "text" as const, text: "Operation cache and file fingerprints cleared." }] };
         }
       }
     },

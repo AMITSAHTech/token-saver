@@ -19,6 +19,11 @@ import {
   LoopGuard,
   type LoopGuardState,
 } from "../guards/loop-guard.js";
+import {
+  FileFingerprintTracker,
+  hashFileOnDisk,
+  type FileReadRecord,
+} from "../utils/file-fingerprint.js";
 
 export interface HookPayload {
   hookEventName?: string;
@@ -55,6 +60,7 @@ interface ConversationHookState {
   toolCallCount: number;
   errorCount: number;
   loopGuard?: LoopGuardState;
+  fileFingerprints?: Record<string, FileReadRecord>;
 }
 
 function getDefaultStateDir(): string {
@@ -120,6 +126,26 @@ export function shouldInterceptShellCommand(
     }
   }
   return null;
+}
+
+const READ_FILE_TOOL_RE = /^(read_file|view_file|smart_read|Read)$/i;
+
+function extractHookReadTarget(
+  args?: Record<string, unknown>,
+): { filePath: string; sliceKey: string } | null {
+  if (!args) return null;
+  let filePath: string | undefined;
+  for (const k of ["path", "Path", "file_path", "filePath", "AbsolutePath"]) {
+    if (typeof args[k] === "string" && (args[k] as string).trim()) {
+      filePath = (args[k] as string).trim();
+      break;
+    }
+  }
+  if (!filePath) return null;
+  const start = args.StartLine ?? args.start_line ?? args.offset;
+  const end = args.EndLine ?? args.end_line ?? args.limit;
+  const sliceKey = start || end ? `range:${start ?? 1}-${end ?? "end"}` : "full";
+  return { filePath, sliceKey };
 }
 
 /**
@@ -192,6 +218,29 @@ export function processHookPayload(
       };
     }
 
+    // Per-file SHA-256 fingerprint check for redundant re-reads
+    if (READ_FILE_TOOL_RE.test(toolName) && payload.toolCall?.args?.force !== true) {
+      const target = extractHookReadTarget(payload.toolCall?.args);
+      if (target) {
+        const absTarget = path.isAbsolute(target.filePath)
+          ? target.filePath
+          : path.resolve(cwd, target.filePath);
+        if (fs.existsSync(absTarget)) {
+          const tracker = new FileFingerprintTracker(state.fileFingerprints);
+          const diskHash = hashFileOnDisk(absTarget);
+          if (diskHash) {
+            const check = tracker.check(absTarget, target.sliceKey, fs.readFileSync(absTarget));
+            if (check.status === "unchanged_hit") {
+              return {
+                decision: "deny",
+                reason: check.stubMessage,
+              };
+            }
+          }
+        }
+      }
+    }
+
     if (options.interceptShell) {
       const intercept = shouldInterceptShellCommand(toolName, payload.toolCall?.args);
       if (intercept) {
@@ -221,6 +270,27 @@ export function processHookPayload(
         errorText: payload.error,
       });
       state.loopGuard = guard.getState();
+
+      if (!payload.error && READ_FILE_TOOL_RE.test(payload.toolCall.name)) {
+        const target = extractHookReadTarget(payload.toolCall.args);
+        if (target) {
+          const absTarget = path.isAbsolute(target.filePath)
+            ? target.filePath
+            : path.resolve(cwd, target.filePath);
+          const sha = hashFileOnDisk(absTarget);
+          if (sha) {
+            const tracker = new FileFingerprintTracker(state.fileFingerprints);
+            const approxTokens = Math.ceil((fs.statSync(absTarget).size || 0) / 4);
+            tracker.record({
+              absPath: absTarget,
+              sliceKey: target.sliceKey,
+              sha256: sha,
+              tokensEmitted: approxTokens,
+            });
+            state.fileFingerprints = tracker.exportRecords();
+          }
+        }
+      }
     }
 
     saveHookState(stateDir, convId, state);
