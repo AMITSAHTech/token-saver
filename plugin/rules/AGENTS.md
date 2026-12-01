@@ -5,6 +5,8 @@
 When this plugin is active, follow these rules to minimize token consumption:
 
 ### File Reading
+- **ALWAYS** use `file_outline` before reading an unfamiliar large file (>150 lines),
+  then call `smart_read` on only the exact `[startLine, endLine]` range needed.
 - **ALWAYS** prefer `smart_read` over `read_file` when you only need part of a
   file (specific lines, a function, or a pattern match).
 - **ALWAYS** use `batch_read` when you need to read sections from 2+ files
