@@ -153,6 +153,37 @@ function parseTypeScriptAst(content: string, filePath: string, ext: string): Par
       return;
     }
 
+    if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      const specifiers: string[] = [];
+      if (node.exportClause && ts.isNamedExports(node.exportClause)) {
+        for (const el of node.exportClause.elements) {
+          specifiers.push(el.name.text);
+        }
+      } else {
+        specifiers.push("*");
+      }
+      imports.push({
+        source: node.moduleSpecifier.text,
+        specifiers,
+        line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+      });
+      return;
+    }
+
+    if (
+      ts.isCallExpression(node) &&
+      node.arguments.length === 1 &&
+      ts.isStringLiteral(node.arguments[0]) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === "require"))
+    ) {
+      imports.push({
+        source: node.arguments[0].text,
+        specifiers: ["(dynamic/require)"],
+        line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+      });
+    }
+
     if (ts.isFunctionDeclaration(node) && node.name) {
       const { startLine, endLine } = lineSpan(node);
       const name = node.name.text;

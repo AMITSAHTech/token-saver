@@ -22,6 +22,7 @@ file reading, and output processing.
 | `smart_read` | Read specific file sections | 60-90% vs full reads |
 | `symbol_lookup` | Cached AST symbol finder with exact spans | Replaces grep + read_file |
 | `file_outline` | AST structural outline of a file (~150 tok) | 85-95% vs reading full file |
+| `dep_graph` | Import graph, impact analysis & cycle detection | Eliminates import-chain walking |
 | `search_code` | Compact code search results | 70-80% vs grep dumps |
 | `compress_output` | Compress logs/errors/traces | 70-95% reduction |
 | `summarize_dir` | Directory intelligence summary | Replaces manual exploration |

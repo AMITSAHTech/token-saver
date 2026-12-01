@@ -24,6 +24,7 @@ import { registerLoopGuardTool } from "./tools/loop-guard.js";
 import { registerSmartExecTool } from "./tools/smart-exec.js";
 import { registerPromptCacheTool } from "./tools/prompt-cache.js";
 import { registerProjectContextTool } from "./tools/project-context.js";
+import { registerDepGraphTool } from "./tools/dep-graph.js";
 
 export const PACKAGE_VERSION = "0.2.0";
 
@@ -51,6 +52,7 @@ export function createLocalMcpServer(): McpServer {
   registerSmartExecTool(server);
   registerPromptCacheTool(server);
   registerProjectContextTool(server);
+  registerDepGraphTool(server);
 
   return server;
 }

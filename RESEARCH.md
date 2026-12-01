@@ -205,7 +205,7 @@ They brute-force discovery through text-matching, burning massive tokens.
 
 - [x] **ISSUE-01:** Pre-indexed project map (tree + file types + sizes)
 - [x] **ISSUE-02:** AST-based symbol index (function/class locations cached) *(Implemented via `src/ast/parser.ts` + `src/ast/symbol-index.ts` + `symbol_lookup` & `file_outline`)*
-- [ ] **ISSUE-03:** Import/dependency graph pre-computation
+- [x] **ISSUE-03:** Import/dependency graph pre-computation *(Implemented via `src/ast/dep-graph.ts` + `dep_graph` tool)*
 - [x] **ISSUE-04:** "Smart file opener" that reads only the relevant section
 - [x] **ISSUE-05:** Project context file (auto-generated `.token-saver/context.md`) *(Implemented in `src/context/project-context.ts`, `project_context` tool & `token-saver init`)*
 - [ ] **ISSUE-06:** Semantic code search (BM25/TF-IDF, no LLM needed)
@@ -595,7 +595,7 @@ the ONLY comprehensive solution.**
 
 | # | Issue | Category | Status |
 |---|-------|----------|--------|
-| ISSUE-03 | Import/dependency graph builder | Exploration | 📋 TODO |
+| ISSUE-03 | Import/dependency graph builder | Exploration | ✅ DONE (`src/ast/dep-graph.ts`, `dep_graph`) |
 | ISSUE-06 | Semantic code search (BM25/TF-IDF) | Exploration | 📋 TODO |
 | ISSUE-09 | Tool usage tracking + hide unused | MCP Bloat | 📋 TODO |
 | ISSUE-10 | Lazy tool hydration meta-tool | MCP Bloat | 📋 TODO |

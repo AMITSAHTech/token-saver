@@ -25,6 +25,9 @@ When this plugin is active, follow these rules to minimize token consumption:
   its purpose without reading individual files.
 - **ALWAYS** use `symbol_lookup` to find function/class/type definitions
   instead of `grep` + `read_file` combos.
+- **ALWAYS** use `dep_graph(action="file" | "impact")` to trace imports,
+  reverse dependents, or impacted test files instead of manually walking import
+  chains.
 - **ALWAYS** use `search_code` for code searches instead of `grep` or manual
   file scanning.
 
