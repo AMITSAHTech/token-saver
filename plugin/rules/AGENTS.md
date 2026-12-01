@@ -16,8 +16,11 @@ When this plugin is active, follow these rules to minimize token consumption:
   `pattern` to get just what you need.
 
 ### Codebase Exploration
-- **ALWAYS** use `project_map` as your first step when exploring a new codebase
-  or directory, instead of running multiple `ls`, `find`, or `tree` commands.
+- **ALWAYS** call `project_context` (or read `.token-saver/context.md` if present)
+  FIRST when starting in a repository to get stack, commands, and exported modules
+  in a single ~500-1000 token call.
+- **ALWAYS** use `project_map` when you need a deeper file tree instead of
+  running multiple `ls`, `find`, or `tree` commands.
 - **ALWAYS** use `summarize_dir` before diving into a directory to understand
   its purpose without reading individual files.
 - **ALWAYS** use `symbol_lookup` to find function/class/type definitions

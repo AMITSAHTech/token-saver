@@ -18,6 +18,7 @@ file reading, and output processing.
 | Tool | What it does | Token savings |
 |------|-------------|---------------|
 | `project_map` | Full project tree in one call | Replaces 10-50 `ls` calls |
+| `project_context` | Auto-generated `.token-saver/context.md` repo summary | Replaces manifest + `ls` cold starts |
 | `smart_read` | Read specific file sections | 60-90% vs full reads |
 | `symbol_lookup` | Cached AST symbol finder with exact spans | Replaces grep + read_file |
 | `file_outline` | AST structural outline of a file (~150 tok) | 85-95% vs reading full file |

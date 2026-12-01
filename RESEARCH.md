@@ -207,7 +207,7 @@ They brute-force discovery through text-matching, burning massive tokens.
 - [x] **ISSUE-02:** AST-based symbol index (function/class locations cached) *(Implemented via `src/ast/parser.ts` + `src/ast/symbol-index.ts` + `symbol_lookup` & `file_outline`)*
 - [ ] **ISSUE-03:** Import/dependency graph pre-computation
 - [x] **ISSUE-04:** "Smart file opener" that reads only the relevant section
-- [ ] **ISSUE-05:** Project context file (auto-generated `.token-saver/context.md`)
+- [x] **ISSUE-05:** Project context file (auto-generated `.token-saver/context.md`) *(Implemented in `src/context/project-context.ts`, `project_context` tool & `token-saver init`)*
 - [ ] **ISSUE-06:** Semantic code search (BM25/TF-IDF, no LLM needed)
 
 ---
@@ -583,7 +583,7 @@ the ONLY comprehensive solution.**
 | # | Issue | Category | Status |
 |---|-------|----------|--------|
 | ISSUE-02 | AST-based symbol index (tree-sitter) | Exploration | ✅ DONE (`src/ast/parser.ts`, `CodebaseSymbolIndex`, `symbol_lookup`, `file_outline`) |
-| ISSUE-05 | Auto-generated project context file | Exploration | 📋 TODO |
+| ISSUE-05 | Auto-generated project context file | Exploration | ✅ DONE (`src/context/project-context.ts`, `project_context`, `token-saver init`) |
 | ISSUE-08 | Tool schema minification engine | MCP Bloat | ✅ DONE (`src/proxy/sanitizer.ts`) |
 | ISSUE-21 | Circuit breaker for retry loops | Retry Loops | ✅ DONE (`LoopGuard` circuit breaker + `PreToolUse` hook) |
 | ISSUE-26 | Git output structured formatter | Output Verbosity | ✅ DONE (`diff_summary` + `parseGitOutput`) |

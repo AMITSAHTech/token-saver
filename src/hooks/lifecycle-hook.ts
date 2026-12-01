@@ -12,6 +12,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { compactTranscript, loadLatestCheckpoint, saveCheckpoint } from "../context/compactor.js";
+import { isProjectContextStale } from "../context/project-context.js";
 import { estimateTokens } from "../utils/tokens.js";
 import {
   createInitialLoopGuardState,
@@ -138,24 +139,38 @@ export function processHookPayload(
   const stateDir = options.stateDir ?? getDefaultStateDir();
 
   if (event === "SessionStart") {
+    const hints: string[] = [];
+    const ctxStatus = isProjectContextStale(cwd);
+    if (ctxStatus.exists) {
+      hints.push(
+        `[Token Saver] Project context available at ${ctxStatus.contextPath}${ctxStatus.stale ? " (stale — run project_context to refresh)" : ""}. Read it once instead of running multiple ls/manifest reads.`,
+      );
+    }
+
     const latest = loadLatestCheckpoint(cwd);
     if (latest) {
       try {
         const ageMs = Date.now() - fs.statSync(latest.path).mtimeMs;
         if (ageMs <= 24 * 60 * 60 * 1000) {
-          return {
-            injectSteps: [
-              {
-                systemMessage: {
-                  systemMessage: `[Token Saver] Recent context checkpoint available at ${latest.path}. Call context_compact(action="resume") if continuing prior work.`,
-                },
-              },
-            ],
-          };
+          hints.push(
+            `[Token Saver] Recent context checkpoint available at ${latest.path}. Call context_compact(action="resume") if continuing prior work.`,
+          );
         }
       } catch {
         // ignore stat errors
       }
+    }
+
+    if (hints.length > 0) {
+      return {
+        injectSteps: [
+          {
+            systemMessage: {
+              systemMessage: hints.join("\n"),
+            },
+          },
+        ],
+      };
     }
     return {};
   }

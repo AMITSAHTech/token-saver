@@ -23,6 +23,7 @@ import { registerContextCompactTool } from "./tools/context-compact.js";
 import { registerLoopGuardTool } from "./tools/loop-guard.js";
 import { registerSmartExecTool } from "./tools/smart-exec.js";
 import { registerPromptCacheTool } from "./tools/prompt-cache.js";
+import { registerProjectContextTool } from "./tools/project-context.js";
 
 export const PACKAGE_VERSION = "0.2.0";
 
@@ -49,6 +50,7 @@ export function createLocalMcpServer(): McpServer {
   registerLoopGuardTool(server);
   registerSmartExecTool(server);
   registerPromptCacheTool(server);
+  registerProjectContextTool(server);
 
   return server;
 }

@@ -180,6 +180,13 @@ export class CodebaseSymbolIndex {
   }
 
   /**
+   * Return all currently indexed files and their AST entries.
+   */
+  getIndexedFiles(): Array<{ file: string; entry: IndexedFileEntry }> {
+    return [...this.files.entries()].map(([file, entry]) => ({ file, entry }));
+  }
+
+  /**
    * Look up symbols across the indexed workspace with ranked matching.
    */
   async lookup(query: string, opts: LookupOptions = {}): Promise<{

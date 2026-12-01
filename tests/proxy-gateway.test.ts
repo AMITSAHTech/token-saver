@@ -160,8 +160,8 @@ describe("Token Saver Dynamic Tool Filtering Proxy Gateway (E2E)", () => {
     ]);
 
     const stats = gateway.getStats();
-    // 15 local + 11 github + 10 postgres = 36 indexed tools, only 5 exposed
-    expect(stats.totalIndexedTools).toBe(36);
+    // 16 local + 11 github + 10 postgres = 37 indexed tools, only 5 exposed
+    expect(stats.totalIndexedTools).toBe(37);
     expect(stats.exposedToolsCount).toBe(5);
     expect(stats.savedTokensPerTurn).toBeGreaterThan(1000);
     expect(parseFloat(stats.reductionPercent)).toBeGreaterThan(70);

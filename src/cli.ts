@@ -18,6 +18,7 @@ import { analyzeTranscript, compactTranscript, saveCheckpoint } from "./context/
 import { installAntigravityHooks, processHookPayload, type HookPayload } from "./hooks/lifecycle-hook.js";
 import { compressShellOutput } from "./shell/compressor.js";
 import { auditWorkspaceForCaching } from "./cache/prompt-optimizer.js";
+import { generateProjectContext } from "./context/project-context.js";
 
 const args = process.argv.slice(2);
 
@@ -46,6 +47,7 @@ Usage:
   token-saver compact <file> [options]     Compact a .jsonl/.json/.md transcript offline
   token-saver hook [options]               Run stdin/stdout lifecycle hook (Antigravity/Claude)
   token-saver install-hooks [options]      Install Antigravity hooks.json for auto context & shell optimization
+  token-saver init [dir] [options]         Generate compact .token-saver/context.md for instant agent onboarding
   token-saver cache-audit [dir]            Audit rules/MCP configs for KV prompt-cache breakers
   token-saver stats [--config <path>]      Measure schema token savings for configured upstreams
 
@@ -280,6 +282,17 @@ async function main(): Promise<void> {
     console.log(`✅ Installed Token Saver lifecycle hooks into ${installed.hooksPath}`);
     console.log(`   Events: ${installed.events.join(", ")}`);
     console.log(`   Command: ${installed.command}`);
+    return;
+  }
+
+  if (subcommand === "init") {
+    const dir = args[1] && !args[1].startsWith("-") ? path.resolve(args[1]) : process.cwd();
+    const maxTokens = Number(getFlagValue("--max-tokens")) || 1000;
+    const force = hasFlag("--force");
+    const res = await generateProjectContext(dir, { maxTokens, force });
+    console.log(
+      `${res.regenerated ? "✅ Generated" : "✅ Fresh"}: ${res.contextPath} (~${res.tokens} tokens, ${res.moduleCount} modules, hash=${res.sourceHash})`,
+    );
     return;
   }
 
