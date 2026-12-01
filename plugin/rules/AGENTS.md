@@ -28,7 +28,8 @@ When this plugin is active, follow these rules to minimize token consumption:
 - **ALWAYS** use `dep_graph(action="file" | "impact")` to trace imports,
   reverse dependents, or impacted test files instead of manually walking import
   chains.
-- **ALWAYS** use `search_code` for code searches instead of `grep` or manual
+- **ALWAYS** use `search_code` (supports natural-language `mode="semantic"`
+  BM25+AST chunk search as well as exact/regex) instead of `grep` or manual
   file scanning.
 
 ### Output Processing & Shell Execution

@@ -55,6 +55,25 @@ for (const cluster of SYNONYM_CLUSTERS) {
 }
 
 /**
+ * Tokenize a query and expand domain synonyms with discounted weights.
+ */
+export function expandQueryTokens(query: string, synonymWeight = 0.45): Map<string, number> {
+  const expanded = new Map<string, number>();
+  for (const qt of tokenize(query)) {
+    expanded.set(qt, Math.max(expanded.get(qt) ?? 0, 1.0));
+    const syns = SYNONYM_MAP.get(qt);
+    if (syns) {
+      for (const syn of syns) {
+        if (!expanded.has(syn)) {
+          expanded.set(syn, synonymWeight);
+        }
+      }
+    }
+  }
+  return expanded;
+}
+
+/**
  * Tokenize identifiers and prose:
  * `get_PullRequest2` -> `["get", "pull", "request", "2"]`
  */

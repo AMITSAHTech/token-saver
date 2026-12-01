@@ -208,7 +208,7 @@ They brute-force discovery through text-matching, burning massive tokens.
 - [x] **ISSUE-03:** Import/dependency graph pre-computation *(Implemented via `src/ast/dep-graph.ts` + `dep_graph` tool)*
 - [x] **ISSUE-04:** "Smart file opener" that reads only the relevant section
 - [x] **ISSUE-05:** Project context file (auto-generated `.token-saver/context.md`) *(Implemented in `src/context/project-context.ts`, `project_context` tool & `token-saver init`)*
-- [ ] **ISSUE-06:** Semantic code search (BM25/TF-IDF, no LLM needed)
+- [x] **ISSUE-06:** Semantic code search (BM25/TF-IDF, no LLM needed) *(Implemented via `src/ast/semantic-search.ts` + upgraded `search_code`)*
 
 ---
 
@@ -596,7 +596,7 @@ the ONLY comprehensive solution.**
 | # | Issue | Category | Status |
 |---|-------|----------|--------|
 | ISSUE-03 | Import/dependency graph builder | Exploration | ✅ DONE (`src/ast/dep-graph.ts`, `dep_graph`) |
-| ISSUE-06 | Semantic code search (BM25/TF-IDF) | Exploration | 📋 TODO |
+| ISSUE-06 | Semantic code search (BM25/TF-IDF) | Exploration | ✅ DONE (`src/ast/semantic-search.ts`, upgraded `search_code`) |
 | ISSUE-09 | Tool usage tracking + hide unused | MCP Bloat | 📋 TODO |
 | ISSUE-10 | Lazy tool hydration meta-tool | MCP Bloat | 📋 TODO |
 | ISSUE-16 | External scratchpad/notepad system | Context Inflation | 📋 TODO |
