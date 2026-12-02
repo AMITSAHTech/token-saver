@@ -1,7 +1,8 @@
 # Contributing to Token Saver
 
 Thank you for your interest in contributing! Token Saver is an open-source
-project that helps AI agents work more efficiently by reducing token costs.
+project that helps AI agents work more efficiently by cutting token consumption
+across code exploration, MCP schemas, context compaction, retry guards, and subagent delegation.
 
 ## Getting Started
 
@@ -31,75 +32,56 @@ project that helps AI agents work more efficiently by reducing token costs.
 ```
 token-saver/
 ├── src/
-│   ├── index.ts              # MCP server entry point
-│   ├── cli.ts                # CLI launcher
-│   ├── tools/                # Individual MCP tools
-│   │   ├── project-map.ts    # Project tree generation
-│   │   ├── smart-read.ts     # Targeted file reading
-│   │   ├── symbol-lookup.ts  # Code symbol finder
-│   │   ├── compress-output.ts # Output compression
-│   │   ├── search-code.ts    # Code search
-│   │   ├── summarize-dir.ts  # Directory summaries
-│   │   ├── batch-read.ts     # Multi-file batch reading
-│   │   ├── diff-summary.ts   # Git diff summaries
-│   │   └── cache.ts          # Session caching
-│   └── utils/
-│       ├── cache.ts          # LRU cache implementation
-│       └── tokens.ts         # Token estimation utilities
-├── plugin/                   # Antigravity plugin packaging
+│   ├── index.ts                      # MCP server entry point & scope-filtered local registry
+│   ├── cli.ts                        # CLI launcher (proxy, import-mcp, exec, init, route-task, etc.)
+│   ├── ast/                          # TS/multi-language AST parser, symbol index, dep-graph & BM25 search
+│   ├── cache/                        # KV prompt-cache prefix stabilizer, auditor & hit monitor
+│   ├── context/                      # Compactor, history pruner, sliding window, scratchpad & tracker
+│   ├── guards/                       # Loop guard, error classifier, circuit breaker & snapshot rollback
+│   ├── hooks/                        # Antigravity & Claude lifecycle hook middleware
+│   ├── proxy/                        # Dynamic Tool Filtering Gateway, sanitizer, $defs dedup & usage tracker
+│   ├── shell/                        # Command-aware output compressor & targeted single-test runner
+│   ├── subagent/                     # Subagent tool scope filter, model router & delegation optimizer
+│   ├── tools/                        # Individual MCP tool definitions (20 built-in tools)
+│   └── utils/                        # Disk LRU cache, SHA-256 fingerprinting, JSON pruner & output guard
+├── plugin/                           # Antigravity plugin packaging
 │   ├── plugin.json
 │   ├── mcp_config.json
+│   ├── hooks.example.json
 │   ├── rules/AGENTS.md
 │   └── skills/token-saver/SKILL.md
-├── tests/                    # Test suite
+├── tests/                            # Vitest unit & integration test suites
 ├── package.json
 ├── tsconfig.json
-└── README.md
+├── README.md
+└── RESEARCH.md                       # Complete backlog & architecture notes (43/43 implemented)
 ```
 
-### Adding a New Tool
+### Adding or Extending a Tool
 
-1. Create a new file in `src/tools/your-tool.ts`
-2. Export a `registerYourTool(server: McpServer)` function
-3. Import and call it in `src/index.ts`
-4. Add tests in `tests/`
-5. Update the plugin skill in `plugin/skills/token-saver/SKILL.md`
-6. Update `README.md` with the new tool
+1. Add or extend logic in the appropriate domain module under `src/` and expose via `src/tools/`.
+2. Export `registerYourTool(server: McpServer)` and register it in `src/index.ts`.
+3. If tool count changes, update expected `totalIndexedTools` in `tests/proxy-gateway.test.ts` and consider subagent preset inclusion in `src/subagent/tool-scope.ts`.
+4. Add unit/integration tests in `tests/`.
+5. Update `plugin/skills/token-saver/SKILL.md`, `plugin/rules/AGENTS.md` (if behavioral rule applies), and `README.md`.
 
 ### Design Principles
 
-- **Every tool must save tokens.** If a tool doesn't measurably reduce token
-  usage vs the alternative, it shouldn't exist.
-- **Compact output.** Tools should return the minimum information needed.
-  Include a "tokens saved" metric when possible.
-- **Zero-config.** Tools should work out of the box with sensible defaults.
-- **Gitignore-aware.** All file-scanning tools should respect `.gitignore`.
-- **Cached when possible.** Use the LRU cache for expensive operations.
+- **Every feature must measurably save tokens.** Avoid adding high-schema-cost tools when an action fits cleanly on an existing domain tool.
+- **Compact & deterministic output.** Prefer structured summaries, Delta Mode, and deterministic key ordering (to protect provider KV prompt caches).
+- **Reversible compression.** When large JSON or shell logs are trimmed, spill full payloads to `token_cache` or disk logs so zero data is lost.
+- **Zero-config & gitignore-aware.** Tools work out of the box with sensible defaults.
 
 ### Code Style
 
 - TypeScript strict mode
-- ESM modules (`.js` extensions in imports)
+- ESM modules (`.js` extensions in relative imports)
 - Zod for parameter validation
 - Clear JSDoc comments on exported functions
 
 ## Submitting Changes
 
-1. Create a feature branch: `git checkout -b feature/my-tool`
+1. Create a feature branch: `git checkout -b feature/my-improvement`
 2. Make your changes with clear commit messages
 3. Run `npm run build && npm test`
 4. Push and open a Pull Request
-
-## Ideas for New Tools
-
-- **AST-aware code reading** — Use tree-sitter for precise symbol extraction
-- **Dependency graph** — Map imports/exports across the project
-- **Test result summarizer** — Compress test suite output
-- **API schema extractor** — Extract API types/routes without reading all files
-- **Change impact analyzer** — Given a change, predict affected files
-- **Context budget tracker** — Track token usage across a session
-
-## License
-
-By contributing, you agree that your contributions will be licensed under the
-MIT License.

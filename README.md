@@ -4,16 +4,18 @@
     <strong>Cut your AI agent token costs by 50-90%</strong>
   </p>
   <p align="center">
-    An MCP server & toolkit that gives AI agents (Antigravity, Claude, Cursor, Copilot)
-    smarter, more efficient tools for codebase exploration, file reading, and output processing.
+    An MCP server, dynamic tool-filtering proxy, lifecycle hook suite, and CLI toolkit
+    that slashes input, schema, exploration, execution, and subagent token waste for
+    Antigravity, Claude Code, Cursor, Windsurf, and any MCP-compatible assistant.
   </p>
 </p>
 
 <p align="center">
   <a href="#-quick-start">Quick Start</a> •
-  <a href="#-tools">Tools</a> •
+  <a href="#-built-in-mcp-tools-20">Tools</a> •
+  <a href="#-dynamic-tool-filtering-proxy">Proxy Gateway</a> •
+  <a href="#-cli--lifecycle-hooks">CLI & Hooks</a> •
   <a href="#-how-it-works">How It Works</a> •
-  <a href="#-installation">Installation</a> •
   <a href="#-contributing">Contributing</a>
 </p>
 
@@ -21,33 +23,35 @@
 
 ## 🤔 The Problem
 
-AI coding agents waste **massive** amounts of tokens on routine operations:
+AI coding agents burn **40-60%+ of their token budget** on avoidable overhead:
 
-| What agents do today | Tokens wasted |
-|---------------------|--------------|
-| Run `ls` 20 times to explore a project | ~2,000 tokens |
-| `read_file` on a 500-line file to find one function | ~2,000 tokens |
-| `grep` + `read_file` × 5 to find a definition | ~5,000 tokens |
-| Raw `git diff` output for 10 changed files | ~8,000 tokens |
-| Full build log piped into context | ~15,000 tokens |
-| Re-analyzing the same file across conversation turns | ~2,000+ tokens/turn |
+| What agents waste tokens on | Typical waste | How Token Saver eliminates it |
+|-----------------------------|--------------|-------------------------------|
+| Eager-loading 30-100+ MCP tool schemas per turn | 3,000-30,000 tokens/turn | **Dynamic Tool Filtering Proxy** (5 compact meta-tools, 80-97% schema reduction) |
+| Crawling directories & reading whole 500-line files | 2,000-10,000 tokens | `project_context`, `project_map`, `file_outline`, `smart_read`, `symbol_lookup`, `dep_graph` |
+| Dumping raw test, build, install, diff & JSON logs | 2,000-20,000 tokens | `smart_test` (Delta Mode), `smart_exec`, `compress_output` (JSON pruner), `diff_summary` |
+| Quadratic history re-send & duplicate file reads | 20-30% of session spend | `context_compact` (`prune_history`, `sliding_window`), `context_budget`, SHA-256 fingerprinting |
+| Blind retry loops & broken patch piling | 2,000-15,000 tokens/loop | `loop_guard` (error classifier, circuit breaker, good-state `snapshot`/`rollback`) |
+| Subagent schema bloat & frontier overuse on trivial tasks | 3,000-15,000 tokens/agent | `subagent_scope` (role/task tool scoping, economy model routing, brief/return/poll optimizers) |
+| Broken KV prompt-cache prefixes | Up to 90% cost spike | `prompt_cache`, `cache-audit`, deterministic schema sorting |
 
-**Token Saver replaces all of these with compact, targeted alternatives.**
+All **43 token-optimization issues** mapped in [RESEARCH.md](RESEARCH.md) are implemented and tested.
+
+---
 
 ## ⚡ Quick Start
 
-### Option 1: Dynamic Tool Filtering Proxy (Biggest Savings — 80-97% schema reduction!)
+### Option 1: Dynamic Tool Filtering Proxy (Biggest Savings — 80-97% Schema Reduction)
 
-If you connect multiple MCP servers (GitHub, Supabase, Firebase, Slack, etc.),
-auto-migrate them behind Token Saver's gateway with one command:
+If you use multiple MCP servers (GitHub, Postgres, Supabase, Firebase, Slack, etc.), auto-migrate them behind Token Saver's gateway in one command:
 
 ```bash
 # Auto-detects Antigravity/Claude/Cursor mcp_config.json, creates ~/.token-saver/proxy.json,
-# backs up your config, and routes everything through Token Saver's 5 gateway tools:
+# backs up your config, and routes everything through Token Saver's 5 gateway meta-tools:
 npx token-saver import-mcp --apply --lazy
 ```
 
-Or configure `token-saver proxy` manually:
+Or configure `token-saver proxy` manually in your MCP config:
 
 ```json
 {
@@ -62,7 +66,7 @@ Or configure `token-saver proxy` manually:
 
 ### Option 2: Standalone Mode (Works with any MCP client)
 
-Add to your MCP config (`mcp_config.json`, `claude_desktop_config.json`, etc.):
+Expose all 20 built-in Token Saver tools directly (see [plugin/mcp_config.json](plugin/mcp_config.json)):
 
 ```json
 {
@@ -75,174 +79,161 @@ Add to your MCP config (`mcp_config.json`, `claude_desktop_config.json`, etc.):
 }
 ```
 
-### Option 2: Antigravity Plugin
-
-Copy the `plugin/` directory to your Antigravity plugins folder:
+For restricted subagents, pass `--scope <role>` (e.g. `explorer`, `coder`, `tester`, `reviewer`, `minimal`) or `--read-only`:
 
 ```bash
-# Global install (all projects)
-cp -r plugin/ ~/.gemini/config/plugins/token-saver/
-
-# Per-project install
-cp -r plugin/ .agents/plugins/token-saver/
+npx token-saver --scope explorer --read-only
 ```
 
-### Option 3: Clone & Build
+### Option 3: Antigravity / Claude Code Plugin + Lifecycle Hooks
+
+Copy `plugin/` to your Antigravity plugins directory and install the autonomous lifecycle hooks (`SessionStart`, `PreInvocation`, `PreToolUse`, `PostToolUse`):
+
+```bash
+# Global plugin install (all projects)
+cp -r plugin/ ~/.gemini/config/plugins/token-saver/
+
+# Per-project plugin install
+cp -r plugin/ .agents/plugins/token-saver/
+
+# Auto-install lifecycle hooks (budget alerts, duplicate-read/loop blocking, optional shell wrapping)
+npx token-saver install-hooks --intercept-shell
+```
+
+See [plugin/hooks.example.json](plugin/hooks.example.json), [plugin/rules/AGENTS.md](plugin/rules/AGENTS.md), and [plugin/skills/token-saver/SKILL.md](plugin/skills/token-saver/SKILL.md).
+
+### Option 4: Clone & Build From Source
 
 ```bash
 git clone https://github.com/amitsah/token-saver.git
 cd token-saver
 npm install
 npm run build
+npm test
 ```
 
-Then point your MCP config to the built binary:
+Point your MCP client to the built binary:
 
 ```json
 {
   "mcpServers": {
     "token-saver": {
       "command": "node",
-      "args": ["/path/to/token-saver/dist/index.js"]
+      "args": ["/path/to/token-saver/dist/cli.js"]
     }
   }
 }
 ```
 
-## 🛠 Tools
+---
 
-### 📁 `project_map`
-> *Replaces 10-50 directory exploration calls*
+## 🛠 Built-in MCP Tools (20)
 
-Generate a complete project structure map in one call. Respects `.gitignore`,
-shows file types and sizes.
+### Exploration, AST & Dependency Analysis
 
+| Tool | What it does | Token savings |
+|------|-------------|---------------|
+| `project_context` | Auto-generated `.token-saver/context.md` stack, scripts & exported modules summary | Eliminates cold-start `ls` + manifest reads |
+| `project_map` | Gitignore-aware project tree with file types & sizes in one call | Replaces 10-50 `ls`/`find` calls |
+| `summarize_dir` | Directory counts, detected frameworks & key files without reading contents | Replaces manual dir exploration |
+| `file_outline` | AST structural outline of a file (classes, functions, signatures, spans) | 85-95% vs reading whole file |
+| `symbol_lookup` | Cached TypeScript/multi-language AST symbol finder with exact line ranges | Replaces `grep` + `read_file` chains |
+| `dep_graph` | Import graph, transitive reverse-impacted tests, and cycle detection | Eliminates manual import walking |
+| `search_code` | Ranked BM25+AST semantic search & exact/regex code search | 70-85% vs raw grep dumps |
+| `smart_read` | Targeted line ranges, regex pattern matches, comment-stripping, SHA-256 skip unchanged | 60-90% vs full file reads |
+| `batch_read` | Multi-file section reading + unchanged-file fingerprint deduplication | Eliminates N-1 round-trips |
+
+### Shell Execution, Targeted Testing & Output Compression
+
+| Tool | What it does | Token savings |
+|------|-------------|---------------|
+| `smart_test` | Auto-detects `vitest`/`jest`/`pytest`/`go`/`cargo`/`flutter`, targets impacted tests via `dep_graph`, runs Delta Mode (`[NEW]`/`[RESOLVED]`/`[UNCHANGED]`) | 75-95% test-loop savings |
+| `smart_exec` | Executes shell commands with domain-aware ANSI/progress/build/test compression | 70-95% terminal output savings |
+| `compress_output` | Compresses verbose logs, stack traces, diffs & JSON (`keep_fields`/`drop_fields` field pruner) | 70-95% reduction |
+| `diff_summary` | Structured git diff statistics, hunks & key changes without verbose patch dumps | 80-95% vs raw `git diff` |
+
+### Context, Memory, Caching & Resilience
+
+| Tool | What it does | Token savings |
+|------|-------------|---------------|
+| `token_cache` | Disk-backed LRU session cache & CCR overflow payload retrieval (`cacheGet`/`cacheSet`) | Eliminates re-computation |
+| `scratchpad` | Persistent workspace goals, todos, verified facts, & computation ledger (`log_work`/`check_work`) | Prevents cross-turn re-narration |
+| `context_compact` | Deterministic transcript compaction, `prune_history`, `sliding_window` + sticky summaries, checkpoint save/resume | 70-95% history reduction |
+| `context_budget` | Monitors session pressure (`healthy`/`warning`/`critical`) and computes `turn_budget` per-component allocations | Prevents context rot |
+| `loop_guard` | Duplicate failed-call blocker, transient vs semantic error classifier, circuit breaker, good-state `snapshot`/`rollback` | Eliminates retry storms & patch piling |
+| `prompt_cache` | Reorders prompts static-first/dynamic-last, checks workspace cache breakers, monitors hit rates | Up to 90% KV cache savings |
+| `subagent_scope` | Role/task tool scoping (`explorer`/`coder`/`tester`/`reviewer`), economy/standard/frontier model routing, brief/return compressors & poll backoff | 60-92% subagent cost savings |
+
+---
+
+## 🌐 Dynamic Tool Filtering Proxy
+
+When running `token-saver proxy` (supporting `hybrid`, `gateway`, and `dynamic` exposure modes):
+
+| Gateway Meta-Tool | Purpose |
+|-------------------|---------|
+| `discover_tools` | Zero-dependency BM25 + domain-synonym + trigram search across all gated MCP tools |
+| `get_tool_schema` | On-demand compact signature / minified JSON hydration with `$defs`/`$ref` parameter deduplication |
+| `call_upstream_tool` | Routes calls to connected or lazily spawned upstreams + LoopGuard + reversible JSON/CCR output capping |
+| `batch_call_tools` | Executes multiple upstream or local calls in parallel in a single turn |
+| `tool_catalog_status` | Live schema savings metrics, prefix hash, pin/unpin, usage analytics, and `prune_unused` |
+
+---
+
+## 💻 CLI & Lifecycle Hooks
+
+```bash
+token-saver                                      # Start standalone MCP server on stdio
+token-saver --scope explorer --read-only         # Start standalone MCP server restricted to read-only explorer tools
+token-saver proxy [options]                      # Start Dynamic Tool Filtering Proxy (--mode hybrid|gateway|dynamic, --scope, --task)
+token-saver import-mcp [--apply --lazy]          # Import Antigravity/Claude/Cursor MCP config into proxy.json
+token-saver init [dir]                           # Generate .token-saver/context.md repo summary
+token-saver exec [--b64 <b64> | -- <cmd>]        # Run a shell command with domain-aware output compression
+token-saver compact <file> [--analyze]           # Compact or analyze a .jsonl/.json/.md transcript offline
+token-saver route-task "<task>" [--role <role>]  # Recommend economy/standard/frontier model tier for a subtask
+token-saver cache-audit [dir]                    # Audit workspace rules & configs for KV prompt-cache breakers
+token-saver install-hooks [--project] [--intercept-shell]  # Install Antigravity hooks.json
+token-saver stats [--config <path>]              # Measure raw vs gateway schema tokens/turn
 ```
-Agent: "Show me the project structure"
-Before: ls → ls src/ → ls src/components/ → ls src/utils/ → ... (20 calls)
-After:  project_map (1 call, same info)
-```
 
-### 📖 `smart_read`
-> *60-90% fewer tokens than full file reads*
-
-Read only what you need: specific line ranges, regex pattern matches,
-head/tail, or stripped versions without comments and blank lines.
-
-```
-Agent: "Show me the handleAuth function"
-Before: read_file auth.ts (500 lines, ~2000 tokens)
-After:  smart_read auth.ts pattern="handleAuth" (20 lines, ~80 tokens)
-```
-
-### 🔍 `symbol_lookup`
-> *Replaces grep + read_file combos*
-
-Find function, class, type, or variable definitions across the codebase.
-Returns the definition with minimal context.
-
-```
-Agent: "Where is UserService defined?"
-Before: grep -r "class UserService" → read_file x.ts → read_file y.ts
-After:  symbol_lookup "UserService" kinds=["class"] (1 call)
-```
-
-### 🗜 `compress_output`
-> *70-95% reduction on verbose output*
-
-Automatically compresses logs, error traces, command output. Modes:
-auto-detect, dedup, errors-only, stack-trace collapse, head+tail.
-
-```
-Agent: "Run the tests and tell me what failed"
-Before: 500-line test output dumped into context (~2000 tokens)
-After:  compress_output → 15-line error summary (~60 tokens)
-```
-
-### 🔎 `search_code`
-> *Compact search results with context*
-
-Search for code patterns with file:line references and minimal context.
-Much more efficient than grep output.
-
-### 📊 `summarize_dir`
-> *Instant directory intelligence*
-
-Get file counts by type, total size, detected frameworks, and key files
-without reading anything.
-
-### 📚 `batch_read`
-> *N files in 1 call*
-
-Read sections from multiple files in a single request. Eliminates N-1
-round-trip tool calls.
-
-### 📝 `diff_summary`
-> *80-95% smaller than raw git diff*
-
-Structured git change summary: files changed, additions/deletions,
-change locations — without the verbose unified diff.
-
-### 💾 `token_cache`
-> *Zero re-computation*
-
-Store and retrieve computed results across conversation turns. Cache
-analysis results, summaries, or any data you'll need again.
+---
 
 ## 🧠 How It Works
 
-Token Saver is an [MCP (Model Context Protocol)](https://modelcontextprotocol.io/)
-server. When connected to an AI agent:
-
-1. **Tool Discovery** — The agent sees Token Saver's tools alongside its built-in ones
-2. **Smart Routing** — The agent's rules (from `AGENTS.md`) guide it to prefer
-   Token Saver tools over wasteful alternatives
-3. **Compact Responses** — Every tool is designed to return the minimum tokens
-   needed, with savings metrics included in the output
-
 ```
-┌──────────────┐     MCP/stdio     ┌──────────────────┐
-│  AI Agent    │◄──────────────────►│  Token Saver     │
-│  (Antigravity│     Tools:        │  MCP Server      │
-│   Claude,    │  project_map      │                  │
-│   Cursor)    │  smart_read       │  ┌─────────────┐ │
-│              │  symbol_lookup    │  │ LRU Cache   │ │
-│              │  compress_output  │  │ (500 entries)│ │
-│              │  search_code      │  └─────────────┘ │
-│              │  batch_read       │                  │
-│              │  diff_summary     │  ┌─────────────┐ │
-│              │  token_cache      │  │ Gitignore   │ │
-│              │  summarize_dir    │  │ Aware       │ │
-└──────────────┘                   │  └─────────────┘ │
-                                   └──────────────────┘
+┌──────────────┐     MCP/stdio     ┌────────────────────────────────────────┐
+│  AI Agent    │◄──────────────────►│           Token Saver (MCP / Proxy)    │
+│ (Antigravity,│   20 Local Tools  │  • AST / DepGraph / BM25 Search         │
+│  Claude,     │   or 5 Gateway    │  • Reversible Output Guard & JSON Pruner│
+│  Cursor,     │   Meta-Tools      │  • LoopGuard + Snapshot Auto-Rollback   │
+│  Windsurf)   │                   │  • Subagent Scoper & Model Router       │
+└──────┬───────┘                   │  • Disk LRU Cache + Scratchpad Memory   │
+       │                           └───────────────┬────────────────────────┘
+       │ Lifecycle Hooks                           │ Lazy / Sandboxed MCP
+       ▼                                           ▼
+┌──────────────┐                   ┌────────────────────────────────────────┐
+│  CLI Hook    │                   │ Upstream MCPs (GitHub, Postgres, etc.) │
+│  Pre/Post    │                   └────────────────────────────────────────┘
+└──────────────┘
 ```
+
+---
 
 ## 📊 Expected Savings
 
-Based on typical coding agent sessions:
+| Session type | Without Token Saver | With Token Saver | Typical Reduction |
+|--------------|---------------------|------------------|-------------------|
+| Multi-MCP tool schemas | ~15,000-30,000 tok/turn | ~500-1,500 tok/turn | **80-97%** |
+| Codebase exploration | ~15,000 tokens | ~2,500 tokens | **~83%** |
+| Build/test retry debugging | ~30,000 tokens | ~4,000 tokens | **~87%** |
+| Subagent delegation & polling | ~12,000 tok/worker | ~1,500-3,000 tok/worker | **60-90%** |
 
-| Session type | Before | After | Savings |
-|-------------|--------|-------|---------|
-| Codebase exploration | ~15,000 tokens | ~3,000 tokens | **80%** |
-| Bug investigation | ~20,000 tokens | ~5,000 tokens | **75%** |
-| Code review | ~25,000 tokens | ~8,000 tokens | **68%** |
-| Build/test debugging | ~30,000 tokens | ~4,000 tokens | **87%** |
+---
 
 ## 🤝 Contributing
 
-We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
-
-### Ideas for future tools:
-- 🌳 **AST-powered reading** — Tree-sitter based precise symbol extraction
-- 🔗 **Dependency graph** — Map imports/exports across the project
-- 📈 **Context budget tracker** — Real-time token usage dashboard
-- 🧪 **Test result summarizer** — Smart test output compression
-- 🔄 **Change impact analyzer** — Predict affected files from a change
+Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, architecture overview, and style guidelines.
 
 ## 📄 License
 
-MIT — see [LICENSE](LICENSE)
-
-## ⭐ Star History
-
-If Token Saver saves you tokens (and money!), consider giving it a star!
+MIT — see [LICENSE](LICENSE).

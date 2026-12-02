@@ -1,5 +1,7 @@
 {
   "name": "token-saver",
+  "version": "0.2.0",
+  "description": "MCP server, Dynamic Tool Filtering Proxy, lifecycle hooks & agent toolkit that cuts AI coding token costs by 50-90%.",
   "author": {
     "name": "Amit Sah",
     "url": "https://github.com/amitsah"

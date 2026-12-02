@@ -51,20 +51,26 @@ file reading, and output processing.
 ## When to Use Each Tool
 
 ### Starting a new codebase exploration
-1. `project_map` → get the full tree
-2. `summarize_dir` → understand key directories
-3. `symbol_lookup` → find specific definitions
+1. `project_context` → read compact stack, commands & modules summary first
+2. `project_map` → get the full tree in one call when deeper paths are needed
+3. `summarize_dir` → understand key directories without opening files
+4. `dep_graph` → map imports, reverse dependents & impacted tests
+5. `symbol_lookup` / `file_outline` → inspect definitions & file structure
 
-### Reading code
-- Need part of a file → `smart_read` with line ranges or patterns
+### Reading & editing code
+- Need part of a file → `smart_read` with line ranges or patterns (SHA-256 skips unchanged re-reads)
 - Need multiple files → `batch_read`
-- Need a function definition → `symbol_lookup`
+- Before risky edits / after green tests → `loop_guard(action="snapshot")`, and `rollback` if retries fail
 
-### Processing outputs
-- Build/test logs → `compress_output` with auto mode
+### Testing, shell & outputs
+- Iterating on tests → `smart_test` (targets impacted files + Delta Mode)
+- Running builds/commands → `smart_exec`
+- Compressing verbose logs or JSON → `compress_output` (`mode="auto"` or `"json"`)
 - Git changes → `diff_summary`
-- Any large output → `compress_output`
 
-### Across turns
-- Store analysis results → `token_cache` set
-- Check before re-computing → `token_cache` get
+### Context, memory, caching & subagents
+- Store/retrieve intermediate payloads → `token_cache`
+- Externalize plans, facts & completed steps → `scratchpad`
+- Prune history / monitor turn budget → `context_compact`, `context_budget`
+- Scope subagent tools, route models, compress briefs/returns & back off polls → `subagent_scope`
+- Audit prompt-cache stability → `prompt_cache`
