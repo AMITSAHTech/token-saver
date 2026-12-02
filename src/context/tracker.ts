@@ -43,6 +43,27 @@ export interface ContextBudgetSnapshot {
   recommendation: string;
 }
 
+export interface TurnBudgetRequest {
+  windowTokens?: number;
+  systemTokens?: number;
+  toolSchemaTokens?: number;
+  historyTokens?: number;
+  reserveOutputTokens?: number;
+}
+
+export interface TurnTokenBudget {
+  windowTokens: number;
+  fixedPrefixTokens: number;
+  historyTokens: number;
+  reserveOutputTokens: number;
+  remainingForHistoryAndOutput: number;
+  nextTurnToolBudget: number;
+  averageTokensPerTurn: number;
+  estimatedTurnsUntilCompact: number;
+  pressure: PressureLevel;
+  recommendedAction: "proceed" | "prune_history" | "compact_window" | "trim_schemas";
+}
+
 class SessionContextTracker {
   private config: ContextBudgetConfig = {
     windowTokens: 200_000,
@@ -167,6 +188,65 @@ class SessionContextTracker {
       compactionCount: this.compactionCount,
       lastCompactedAt: this.lastCompactedAt,
       recommendation,
+    };
+  }
+
+  /**
+   * Compute turn-level per-component token budget (ISSUE-18).
+   * Tells agents how much token headroom remains for the next tool output
+   * and whether to proceed, trim schemas, prune history, or compact.
+   */
+  allocateTurnBudget(req: TurnBudgetRequest = {}): TurnTokenBudget {
+    const windowTokens = req.windowTokens ?? this.config.windowTokens;
+    const systemTokens = req.systemTokens ?? this.config.baseSystemTokens;
+    const toolSchemaTokens = req.toolSchemaTokens ?? 0;
+    const fixedPrefixTokens = systemTokens + toolSchemaTokens;
+    const historyTokens = req.historyTokens ?? this.estimatedHistoryTokens;
+    const reserveOutputTokens = req.reserveOutputTokens ?? 4096;
+
+    const usedBeforeNextTurn = fixedPrefixTokens + historyTokens + reserveOutputTokens;
+    const remainingForHistoryAndOutput = Math.max(0, windowTokens - usedBeforeNextTurn);
+    const utilizationRatio = Math.min(1, (fixedPrefixTokens + historyTokens) / Math.max(1, windowTokens));
+
+    const pressure: PressureLevel =
+      utilizationRatio >= this.config.compactRatio
+        ? "critical"
+        : utilizationRatio >= this.config.warnRatio
+          ? "warning"
+          : "healthy";
+
+    const averageTokensPerTurn =
+      this.turnCount > 0 ? Math.max(150, Math.round(this.estimatedHistoryTokens / this.turnCount)) : 800;
+    const compactAtTokens = Math.floor(windowTokens * this.config.compactRatio);
+    const headroomToCompact = Math.max(0, compactAtTokens - (fixedPrefixTokens + historyTokens));
+    const estimatedTurnsUntilCompact = Math.max(0, Math.floor(headroomToCompact / averageTokensPerTurn));
+
+    // Cap single tool result cleanly so one response cannot blow past compact threshold
+    const nextTurnToolBudget = Math.max(
+      250,
+      Math.min(8000, Math.floor(Math.max(remainingForHistoryAndOutput * 0.25, headroomToCompact * 0.5))),
+    );
+
+    let recommendedAction: TurnTokenBudget["recommendedAction"] = "proceed";
+    if (fixedPrefixTokens > windowTokens * 0.25) {
+      recommendedAction = "trim_schemas";
+    } else if (pressure === "critical") {
+      recommendedAction = "compact_window";
+    } else if (pressure === "warning") {
+      recommendedAction = "prune_history";
+    }
+
+    return {
+      windowTokens,
+      fixedPrefixTokens,
+      historyTokens,
+      reserveOutputTokens,
+      remainingForHistoryAndOutput,
+      nextTurnToolBudget,
+      averageTokensPerTurn,
+      estimatedTurnsUntilCompact,
+      pressure,
+      recommendedAction,
     };
   }
 }

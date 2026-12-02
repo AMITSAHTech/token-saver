@@ -14,6 +14,10 @@ import {
   loadLatestCheckpoint,
   saveCheckpoint,
 } from "../context/compactor.js";
+import {
+  applySlidingWindowWithSticky,
+  pruneConversationHistory,
+} from "../context/history-pruner.js";
 import { sessionTracker } from "../context/tracker.js";
 
 export function registerContextCompactTool(server: McpServer): void {
@@ -22,8 +26,8 @@ export function registerContextCompactTool(server: McpServer): void {
     "Compact bloated conversation history or transcript files into a dense, lossless handoff checkpoint, analyze where tokens are wasted, or save/resume checkpoints across sessions. Use when context grows large or before /compact.",
     {
       action: z
-        .enum(["compact", "analyze", "checkpoint", "resume"])
-        .describe("compact=shrink text/transcript; analyze=breakdown token waste; checkpoint=save manual task state; resume=load latest checkpoint"),
+        .enum(["compact", "analyze", "checkpoint", "resume", "prune_history", "sliding_window"])
+        .describe("compact=shrink transcript; analyze=token breakdown; checkpoint/resume=handoff state; prune_history=drop stale reads/diag; sliding_window=sticky summary + last N turns"),
       input: z
         .string()
         .optional()
@@ -167,6 +171,36 @@ export function registerContextCompactTool(server: McpServer): void {
         return { content: [{ type: "text" as const, text: lines.join("\n") }] };
       }
 
+      if (action === "prune_history") {
+        const res = pruneConversationHistory(rawText, {
+          preserveRecentTurns: preserve_recent_turns,
+        });
+        sessionTracker.markCompacted(res.prunedTokens);
+        const out = [
+          `# History Pruned (${res.originalTokens} -> ${res.prunedTokens} tok, **${res.reductionPercent}** saved)`,
+          `- Superseded reads: ${res.stats.supersededReadsRemoved} | Stale diagnostics: ${res.stats.staleDiagnosticsRemoved} | Stale searches: ${res.stats.staleSearchesRemoved} | Thinking stripped: ${res.stats.thinkingStripped}`,
+          "",
+          res.renderedMarkdown,
+        ].join("\n");
+        return { content: [{ type: "text" as const, text: out }] };
+      }
+
+      if (action === "sliding_window") {
+        const res = applySlidingWindowWithSticky(rawText, {
+          windowSize: preserve_recent_turns,
+          maxTokens: target_tokens,
+        });
+        sessionTracker.markCompacted(res.finalTokens);
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: `# Sliding Window + Sticky Summary (${res.originalTokens} -> ${res.finalTokens} tok, **${res.reductionPercent}** saved)\n\n${res.combinedMarkdown}`,
+            },
+          ],
+        };
+      }
+
       // action === "compact"
       const result = compactTranscript(rawText, {
         targetTokens: target_tokens,
@@ -210,14 +244,26 @@ export function registerContextCompactTool(server: McpServer): void {
     "Monitor current session context window pressure, cumulative tool-output tokens, files touched, and compaction threshold status.",
     {
       action: z
-        .enum(["status", "configure", "reset"])
+        .enum(["status", "configure", "reset", "turn_budget"])
         .optional()
         .default("status")
-        .describe("Budget action"),
+        .describe("Budget action (default: status; turn_budget=per-component turn allocation & next-call cap)"),
       window_tokens: z
         .number()
         .optional()
-        .describe("Model context window size in tokens (for configure)"),
+        .describe("Model context window size in tokens (for configure / turn_budget)"),
+      system_tokens: z
+        .number()
+        .optional()
+        .describe("Estimated system prompt + rules tokens (for turn_budget)"),
+      tool_schema_tokens: z
+        .number()
+        .optional()
+        .describe("Estimated exposed MCP tool schema tokens (for turn_budget)"),
+      reserve_output_tokens: z
+        .number()
+        .optional()
+        .describe("Tokens reserved for assistant response (for turn_budget, default: 4096)"),
       warn_ratio: z
         .number()
         .optional()
@@ -227,10 +273,26 @@ export function registerContextCompactTool(server: McpServer): void {
         .optional()
         .describe("Critical compaction threshold ratio 0-1 (default: 0.75)"),
     },
-    async ({ action, window_tokens, warn_ratio, compact_ratio }) => {
+    async ({ action, window_tokens, system_tokens, tool_schema_tokens, reserve_output_tokens, warn_ratio, compact_ratio }) => {
       if (action === "reset") {
         sessionTracker.reset();
         return { content: [{ type: "text" as const, text: "Session context budget tracker reset." }] };
+      }
+
+      if (action === "turn_budget") {
+        const tb = sessionTracker.allocateTurnBudget({
+          windowTokens: window_tokens,
+          systemTokens: system_tokens,
+          toolSchemaTokens: tool_schema_tokens,
+          reserveOutputTokens: reserve_output_tokens,
+        });
+        const lines = [
+          `# Turn-Level Token Budget [${tb.pressure.toUpperCase()} -> ${tb.recommendedAction}]`,
+          `- **Window:** ${tb.windowTokens} | **Fixed Prefix:** ${tb.fixedPrefixTokens} | **History:** ${tb.historyTokens} | **Output Reserve:** ${tb.reserveOutputTokens}`,
+          `- **Remaining headroom:** ${tb.remainingForHistoryAndOutput} tokens | **Next-call safe tool cap:** ${tb.nextTurnToolBudget} tokens`,
+          `- **Avg burn/turn:** ~${tb.averageTokensPerTurn} tok | **Est. turns before compact:** ${tb.estimatedTurnsUntilCompact}`,
+        ];
+        return { content: [{ type: "text" as const, text: lines.join("\n") }] };
       }
 
       if (action === "configure") {

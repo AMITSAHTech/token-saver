@@ -299,10 +299,10 @@ The other 610,000 tokens were RE-PROCESSING old history.
 
 - [x] **ISSUE-13:** Automatic context compaction when window exceeds threshold *(Implemented in `src/context/compactor.ts`, `src/tools/context-compact.ts`, and `src/hooks/lifecycle-hook.ts`)*
 - [x] **ISSUE-14:** Tool output size limiter (cap output at N tokens, truncate/summarize) *(Implemented via `src/utils/output-guard.ts` + CCR cache spill)*
-- [ ] **ISSUE-15:** History pruning — drop raw tool outputs after they've been "used"
+- [x] **ISSUE-15:** History pruning — drop raw tool outputs after they've been "used" *(Implemented via `pruneConversationHistory()` in `src/context/history-pruner.ts` + `context_compact(action="prune_history")`)*
 - [x] **ISSUE-16:** Scratchpad/notepad system — write findings to file, not context *(Implemented via `src/context/scratchpad.ts` + `scratchpad` tool)*
-- [x] **ISSUE-17:** Sliding window with sticky summaries for long sessions *(Implemented via recent-turn window + sticky goals/files/errors in `compactor.ts`)*
-- [x] **ISSUE-18:** Turn-level token budgeting (hard caps per component) *(Implemented via `src/context/tracker.ts` + `context_budget`)*
+- [x] **ISSUE-17:** Sliding window with sticky summaries for long sessions *(Implemented via `applySlidingWindowWithSticky()` in `src/context/history-pruner.ts` + `context_compact(action="sliding_window")`)*
+- [x] **ISSUE-18:** Turn-level token budgeting (hard caps per component) *(Implemented via `allocateTurnBudget()` in `src/context/tracker.ts` + `context_budget(action="turn_budget")`)*
 
 ---
 
@@ -614,9 +614,9 @@ the ONLY comprehensive solution.**
 | ISSUE-04 | Smart file opener (sections only) | Exploration | ✅ DONE (smart_read) |
 | ISSUE-11 | Schema parameter deduplication | MCP Bloat | ✅ DONE (`deduplicateSingleSchema` + `deduplicateCatalogSchemas`) |
 | ISSUE-12 | Tool catalog optimizer proxy | MCP Bloat | ✅ DONE (`src/proxy/gateway.ts`) |
-| ISSUE-15 | History pruning middleware | Context Inflation | 📋 TODO |
-| ISSUE-17 | Sliding window + sticky summaries | Context Inflation | 📋 TODO |
-| ISSUE-18 | Turn-level token budgeting | Context Inflation | 📋 TODO |
+| ISSUE-15 | History pruning middleware | Context Inflation | ✅ DONE (`src/context/history-pruner.ts`, `prune_history`) |
+| ISSUE-17 | Sliding window + sticky summaries | Context Inflation | ✅ DONE (`applySlidingWindowWithSticky`, `sliding_window`) |
+| ISSUE-18 | Turn-level token budgeting | Context Inflation | ✅ DONE (`allocateTurnBudget` in `tracker.ts`, `turn_budget`) |
 | ISSUE-20 | Error classifier (transient vs semantic) | Retry Loops | ✅ DONE (`classifyError()` in `src/guards/loop-guard.ts`) |
 | ISSUE-24 | Auto-rollback to last good state | Retry Loops | 📋 TODO |
 | ISSUE-29 | JSON response field pruner | Output Verbosity | ✅ DONE (`src/utils/json-pruner.ts`, `output-guard.ts`, `compress_output`) |
