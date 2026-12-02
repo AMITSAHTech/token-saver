@@ -26,6 +26,7 @@ import { registerPromptCacheTool } from "./tools/prompt-cache.js";
 import { registerProjectContextTool } from "./tools/project-context.js";
 import { registerDepGraphTool } from "./tools/dep-graph.js";
 import { registerScratchpadTool } from "./tools/scratchpad.js";
+import { registerSmartTestTool } from "./tools/smart-test.js";
 
 export const PACKAGE_VERSION = "0.2.0";
 
@@ -55,6 +56,7 @@ export function createLocalMcpServer(): McpServer {
   registerProjectContextTool(server);
   registerDepGraphTool(server);
   registerScratchpadTool(server);
+  registerSmartTestTool(server);
 
   return server;
 }

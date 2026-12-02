@@ -34,6 +34,7 @@ file reading, and output processing.
 | `scratchpad` | External goals, todos, verified facts & work ledger | Eliminates history re-narration |
 | `loop_guard` | Detect duplicate failed retries, classify errors & break loops | Eliminates retry storms |
 | `smart_exec` | Run shell commands with automatic domain-aware compression | 70-95% terminal savings |
+| `smart_test` | Targeted single-file/single-test runner with Delta Mode | 75-95% test loop savings |
 | `prompt_cache` | Audit/optimize prompts & schemas for KV cache hits | Up to 90% cached input discount |
 
 ### Dynamic Tool Filtering Gateway Tools (when running `token-saver proxy`)

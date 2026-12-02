@@ -33,6 +33,9 @@ When this plugin is active, follow these rules to minimize token consumption:
   file scanning.
 
 ### Output Processing & Shell Execution
+- **ALWAYS** prefer `smart_test` when iterating on tests after edits so only
+  impacted test files (or a single failing test name) run with Delta Mode
+  (`[NEW]`/`[RESOLVED]`/`[UNCHANGED]`) instead of re-running the full suite.
 - **ALWAYS** prefer `smart_exec` over raw shell commands when running builds,
   tests, `npm install`, or linters so ANSI noise, passing tests, and verbose
   logs are compressed automatically before entering context.

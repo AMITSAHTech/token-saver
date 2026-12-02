@@ -344,7 +344,7 @@ successful trajectory early or falls into a debugging rabbit hole.
 - [x] **ISSUE-20:** Error classifier — transient (retry with backoff) vs semantic (escalate) *(Implemented via `classifyError()` + `loop_guard`)*
 - [x] **ISSUE-21:** Circuit breaker — hard cap on retries per sub-task (e.g., max 5) *(Implemented via mutation-epoch-aware circuit breaker in `LoopGuard`)*
 - [ ] **ISSUE-22:** Error message compressor — extract only file:line:error from stack traces
-- [ ] **ISSUE-23:** Targeted test runner — run only the specific failing test, not full suite
+- [x] **ISSUE-23:** Targeted test runner — run only the specific failing test, not full suite *(Implemented in `src/shell/test-runner.ts` + `smart_test` with framework auto-detection, DependencyGraph impact resolution, and Delta Mode)*
 - [ ] **ISSUE-24:** Rollback mechanism — revert to last good state instead of piling patches
 
 ---
@@ -600,7 +600,7 @@ the ONLY comprehensive solution.**
 | ISSUE-09 | Tool usage tracking + hide unused | MCP Bloat | ✅ DONE (`src/proxy/usage-tracker.ts`, `tool_catalog_status`) |
 | ISSUE-10 | Lazy tool hydration meta-tool | MCP Bloat | 📋 TODO |
 | ISSUE-16 | External scratchpad/notepad system | Context Inflation | ✅ DONE (`src/context/scratchpad.ts`, `scratchpad`) |
-| ISSUE-23 | Targeted test runner (single test) | Retry Loops | 📋 TODO |
+| ISSUE-23 | Targeted test runner (single test) | Retry Loops | ✅ DONE (`src/shell/test-runner.ts`, `smart_test`) |
 | ISSUE-28 | Build log error/warning extractor | Output Verbosity | ✅ DONE (`parseBuildLint` in `src/shell/compressor.ts`) |
 | ISSUE-31 | Subagent tool scope filtering | Subagent Overhead | 📋 TODO |
 | ISSUE-34 | Model routing for cheap subtasks | Subagent Overhead | 📋 TODO |
