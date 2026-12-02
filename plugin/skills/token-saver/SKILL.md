@@ -43,7 +43,7 @@ file reading, and output processing.
 | `get_tool_schema` | JIT compact parameter signature hydration | ~75% smaller than raw JSON schema |
 | `call_upstream_tool` | Execute any gated tool + output token cap guard | Prevents context floods |
 | `batch_call_tools` | Parallel/sequential multi-tool execution | Eliminates N-1 round-trips |
-| `tool_catalog_status` | Live savings report, server health, pin/unpin | Observability & control |
+| `tool_catalog_status` | Live savings, usage analytics, prune unused, pin/unpin | Observability & pruning |
 
 ## When to Use Each Tool
 

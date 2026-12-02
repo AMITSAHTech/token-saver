@@ -247,7 +247,7 @@ the agent NEVER uses.**
 
 - [x] **ISSUE-07:** Dynamic tool filtering — only inject schemas for relevant tools *(Implemented in v0.2 via `token-saver proxy`)*
 - [x] **ISSUE-08:** Schema minification — compress tool descriptions & JSON schemas *(Implemented in `src/proxy/sanitizer.ts`)*
-- [ ] **ISSUE-09:** Tool usage tracking — identify and hide never-used tools *(Usage counts tracked; auto-pruning rules TBD)*
+- [x] **ISSUE-09:** Tool usage tracking — identify and hide never-used tools *(Implemented via `src/proxy/usage-tracker.ts` + `tool_catalog_status(usage/prune_unused)`)*
 - [x] **ISSUE-10:** Lazy tool hydration — meta-tool that loads schemas on demand *(Implemented via `get_tool_schema` + lazy upstream spawning)*
 - [ ] **ISSUE-11:** Schema deduplication — shared parameter types defined once
 - [x] **ISSUE-12:** Tool catalog optimizer proxy (like ToolHive/vMCP) *(Implemented via `src/proxy/gateway.ts`)*
@@ -597,7 +597,7 @@ the ONLY comprehensive solution.**
 |---|-------|----------|--------|
 | ISSUE-03 | Import/dependency graph builder | Exploration | ✅ DONE (`src/ast/dep-graph.ts`, `dep_graph`) |
 | ISSUE-06 | Semantic code search (BM25/TF-IDF) | Exploration | ✅ DONE (`src/ast/semantic-search.ts`, upgraded `search_code`) |
-| ISSUE-09 | Tool usage tracking + hide unused | MCP Bloat | 📋 TODO |
+| ISSUE-09 | Tool usage tracking + hide unused | MCP Bloat | ✅ DONE (`src/proxy/usage-tracker.ts`, `tool_catalog_status`) |
 | ISSUE-10 | Lazy tool hydration meta-tool | MCP Bloat | 📋 TODO |
 | ISSUE-16 | External scratchpad/notepad system | Context Inflation | 📋 TODO |
 | ISSUE-23 | Targeted test runner (single test) | Retry Loops | 📋 TODO |

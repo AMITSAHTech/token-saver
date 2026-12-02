@@ -63,6 +63,10 @@ export const ProxyConfigSchema = z.object({
   schemaMinification: z.boolean().optional().default(true),
   /** Path to persistent disk catalog cache for lazy servers (optional) */
   catalogCachePath: z.string().optional(),
+  /** Path to persistent tool usage ledger (defaults to ~/.token-saver/tool-usage.json) */
+  usageTrackingPath: z.string().optional(),
+  /** Auto-hide pinned tools with 0 calls once total tracked sessions >= N (0 = disabled, default: 0) */
+  autoHideUnusedAfterSessions: z.number().int().min(0).optional().default(0),
 });
 
 export type ProxyConfig = z.infer<typeof ProxyConfigSchema>;

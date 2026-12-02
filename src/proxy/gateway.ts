@@ -28,6 +28,7 @@ import { ToolSearchIndex } from "./indexer.js";
 import { estimateToolSchemaTokens, sortObjectKeys } from "./sanitizer.js";
 import { computePrefixHash } from "../cache/prompt-optimizer.js";
 import { UpstreamManager, type TransportFactory } from "./upstream-manager.js";
+import { ToolUsageTracker } from "./usage-tracker.js";
 import type { GatewayStats, IndexedTool, ProxyConfig } from "./types.js";
 
 const GATEWAY_TOOLS: Tool[] = [
@@ -142,7 +143,7 @@ const GATEWAY_TOOLS: Tool[] = [
       properties: {
         action: {
           type: "string",
-          enum: ["summary", "servers", "savings", "refresh", "pin", "unpin"],
+          enum: ["summary", "servers", "savings", "refresh", "pin", "unpin", "usage", "prune_unused"],
           description: "Status action (default: summary)",
         },
         tool: {
@@ -152,6 +153,14 @@ const GATEWAY_TOOLS: Tool[] = [
         server: {
           type: "string",
           description: "Optional server name for refresh action",
+        },
+        apply: {
+          type: "boolean",
+          description: "For prune_unused: true=unpin/hide unused tools immediately; false=dry-run report (default: true)",
+        },
+        stale_days: {
+          type: "number",
+          description: "For usage/prune_unused: consider tools unused for >N days stale (default: 14)",
         },
       },
     },
@@ -181,6 +190,7 @@ export async function createGatewayServer(
 ): Promise<GatewayHandle> {
   const index = new ToolSearchIndex();
   const loopGuard = new LoopGuard();
+  const usageTracker = new ToolUsageTracker(config.usageTrackingPath);
   let upstreamCallsCount = 0;
   let cumulativeOutputTokensSaved = 0;
   let gatewayConnected = false;
@@ -215,6 +225,10 @@ export async function createGatewayServer(
   const upstreamManager = new UpstreamManager(config, {
     transportFactory: options.transportFactory,
     onCatalogUpdated: () => {
+      usageTracker.hydrateTools(
+        upstreamManager.getAllTools(),
+        config.autoHideUnusedAfterSessions,
+      );
       index.rebuild(upstreamManager.getAllTools());
       if (config.mode === "dynamic" && gatewayConnected) {
         gatewayServer.sendToolListChanged().catch(() => {});
@@ -224,6 +238,10 @@ export async function createGatewayServer(
 
   upstreamManager.setBuiltinTools(localToolsResp.tools ?? []);
   await upstreamManager.initializeAll();
+  usageTracker.hydrateTools(
+    upstreamManager.getAllTools(),
+    config.autoHideUnusedAfterSessions,
+  );
   index.rebuild(upstreamManager.getAllTools());
 
   const gatewayToolsTokens = GATEWAY_TOOLS.reduce(
@@ -289,6 +307,8 @@ export async function createGatewayServer(
     maxOutputOverride?: number,
   ): Promise<CallToolResult> {
     if (tool.isBuiltin) {
+      usageTracker.recordCall(tool.qualifiedName);
+      tool.usageCount += 1;
       const res = await localClient.callTool({
         name: tool.originalName,
         arguments: args,
@@ -319,6 +339,7 @@ export async function createGatewayServer(
     }
 
     upstreamCallsCount += 1;
+    usageTracker.recordCall(tool.qualifiedName);
 
     const rawText = rawResult.content
       .filter((c) => c.type === "text")
@@ -621,6 +642,7 @@ export async function createGatewayServer(
         }
         try {
           const updated = upstreamManager.setToolPinned(target, action === "pin");
+          usageTracker.setHidden(updated.qualifiedName, action === "unpin");
           if (gatewayConnected) {
             gatewayServer.sendToolListChanged().catch(() => {});
           }
@@ -631,6 +653,48 @@ export async function createGatewayServer(
         } catch (err) {
           return textResult(err instanceof Error ? err.message : String(err), true);
         }
+      }
+
+      if (action === "usage") {
+        const staleDays = typeof args.stale_days === "number" ? args.stale_days : 14;
+        const rep = usageTracker.getReport(upstreamManager.getAllTools(), staleDays);
+        return textResult(
+          [
+            `# Tool Usage Analytics (Sessions tracked: ${rep.sessionsCount})`,
+            `- **Indexed:** ${rep.totalTools} | **Exposed:** ${rep.exposedCount} | **Unused/stale pinned:** ${rep.unusedPinned.length} (~${rep.reclaimableTokensPerTurn} tok/turn reclaimable)`,
+            "",
+            "## Top Used Tools",
+            ...(rep.topUsed.length > 0
+              ? rep.topUsed.map((u) => `  - \`${u.name}\`: ${u.calls} call(s)${u.pinned ? " [pinned]" : ""}`)
+              : ["  (no tool calls recorded yet)"]),
+            "",
+            "## Unused / Stale Pinned Tools",
+            ...(rep.unusedPinned.length > 0
+              ? rep.unusedPinned.map((u) => `  - \`${u.name}\` [${u.serverName}] (~${u.tokensPerTurn} tok/turn)`)
+              : ["  (none — all pinned tools are actively used)"]),
+          ].join("\n"),
+        );
+      }
+
+      if (action === "prune_unused") {
+        const staleDays = typeof args.stale_days === "number" ? args.stale_days : 14;
+        const apply = args.apply !== false;
+        const all = upstreamManager.getAllTools();
+        if (!apply) {
+          const rep = usageTracker.getReport(all, staleDays);
+          return textResult(
+            `Dry-run: ${rep.unusedPinned.length} unused pinned tool(s) can be hidden behind discover_tools to reclaim ~${rep.reclaimableTokensPerTurn} tokens/turn: ${rep.unusedPinned.map((u) => u.name).join(", ") || "none"}.`,
+          );
+        }
+        const pruned = usageTracker.pruneUnused(all, { staleDays });
+        if (pruned.pruned.length > 0 && gatewayConnected) {
+          gatewayServer.sendToolListChanged().catch(() => {});
+        }
+        return textResult(
+          pruned.pruned.length > 0
+            ? `Hid ${pruned.pruned.length} unused pinned tool(s) behind discover_tools (reclaimed ~${pruned.reclaimedTokensPerTurn} tokens/turn): ${pruned.pruned.join(", ")}`
+            : "No unused pinned tools to hide.",
+        );
       }
 
       const st = getStats();
@@ -675,6 +739,9 @@ export async function createGatewayServer(
 
     // 6. Direct call to a local built-in tool (exposed in hybrid/dynamic modes)
     if (localToolNames.has(name)) {
+      usageTracker.recordCall(name);
+      const localIndexed = upstreamManager.resolveTool(name).tool;
+      if (localIndexed) localIndexed.usageCount += 1;
       const res = await localClient.callTool({ name, arguments: args });
       return res as CallToolResult;
     }
