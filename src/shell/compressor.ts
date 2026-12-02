@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { estimateTokens } from "../utils/tokens.js";
+import { looksLikeJsonPayload, pruneJsonText } from "../utils/json-pruner.js";
 
 export type ShellDomain =
   | "auto"
@@ -19,6 +20,7 @@ export type ShellDomain =
   | "build_lint"
   | "git"
   | "stack_trace"
+  | "json"
   | "errors_only"
   | "dedup"
   | "head_tail";
@@ -293,6 +295,9 @@ export function detectShellDomain(command = "", text = ""): Exclude<ShellDomain,
   if (/^\s+at\s/m.test(text) || /Traceback \(most recent call last\)/i.test(text)) {
     return "stack_trace";
   }
+  if (looksLikeJsonPayload(text)) {
+    return "json";
+  }
 
   const lines = text.split("\n");
   if (lines.length > 10) {
@@ -356,6 +361,11 @@ export function compressShellOutput(
     case "stack_trace":
       compressed = compressStackTrace(cleaned);
       break;
+    case "json": {
+      const jsonRes = pruneJsonText(cleaned);
+      compressed = jsonRes.isJson ? jsonRes.prunedText : cleaned;
+      break;
+    }
     case "errors_only": {
       const errs = extractErrors(cleaned);
       compressed =

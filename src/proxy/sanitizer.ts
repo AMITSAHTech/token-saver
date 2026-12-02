@@ -148,9 +148,175 @@ export function minifyJsonSchema(
 
   const transformed = transform(schema);
   if (transformed && typeof transformed === "object" && !Array.isArray(transformed)) {
-    return transformed as Record<string, unknown>;
+    return deduplicateSingleSchema(transformed as Record<string, unknown>);
   }
   return { type: "object", properties: {} };
+}
+
+/**
+ * Extract repeated non-trivial sub-schemas within a single JSON Schema into
+ * canonical `$defs` + `$ref` entries (ISSUE-11). Only triggers when a sub-schema
+ * (>= 50 chars serialized) occurs >= 2 times, keeping small schemas untouched.
+ */
+export function deduplicateSingleSchema(
+  schema: Record<string, unknown>,
+  minSerializedLen = 50,
+): Record<string, unknown> {
+  const counts = new Map<string, { count: number; hint: string; node: Record<string, unknown> }>();
+
+  function scan(node: unknown, hint: string, pathPrefix: string): void {
+    if (Array.isArray(node)) {
+      node.forEach((item, i) => scan(item, hint, `${pathPrefix}[${i}]`));
+      return;
+    }
+    if (!node || typeof node !== "object") return;
+    const obj = node as Record<string, unknown>;
+    if (typeof obj.$ref === "string") return;
+
+    const isPropertyLeaf = pathPrefix.includes(".properties.") && !pathPrefix.endsWith(".properties");
+    const serialized = JSON.stringify(sortObjectKeys(obj));
+    if (isPropertyLeaf && serialized.length >= minSerializedLen) {
+      const existing = counts.get(serialized);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(serialized, { count: 1, hint, node: obj });
+      }
+    }
+
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === "$defs" || k === "definitions") continue;
+      scan(v, k === "properties" || k === "items" ? hint : k, `${pathPrefix}.${k}`);
+    }
+  }
+
+  scan(schema, "root", "$");
+
+  const dupDefs = new Map<string, string>();
+  const defs: Record<string, unknown> =
+    schema.$defs && typeof schema.$defs === "object" && !Array.isArray(schema.$defs)
+      ? { ...(schema.$defs as Record<string, unknown>) }
+      : {};
+
+  let idx = 1;
+  for (const [sig, info] of counts.entries()) {
+    if (info.count < 2) continue;
+    const baseName = info.hint.replace(/[^a-zA-Z0-9_]/g, "_") || `Shared${idx}`;
+    const defName = defs[baseName] ? `${baseName}_${idx}` : baseName;
+    idx++;
+    defs[defName] = info.node;
+    dupDefs.set(sig, `#/$defs/${defName}`);
+  }
+
+  if (dupDefs.size === 0) return schema;
+
+  function rewrite(node: unknown, pathPrefix: string): unknown {
+    if (Array.isArray(node)) {
+      return node.map((item, i) => rewrite(item, `${pathPrefix}[${i}]`));
+    }
+    if (!node || typeof node !== "object") return node;
+    const obj = node as Record<string, unknown>;
+    if (pathPrefix.includes(".properties.") && !pathPrefix.endsWith(".properties") && typeof obj.$ref !== "string") {
+      const ref = dupDefs.get(JSON.stringify(sortObjectKeys(obj)));
+      if (ref) return { $ref: ref };
+    }
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === "$defs") continue;
+      out[k] = rewrite(v, `${pathPrefix}.${k}`);
+    }
+    return out;
+  }
+
+  const rewritten = rewrite(schema, "$") as Record<string, unknown>;
+  rewritten.$defs = defs;
+  return rewritten;
+}
+
+/**
+ * Deduplicate shared parameter schemas across multiple tools (ISSUE-11).
+ * Extracts property definitions (>= 40 chars serialized) shared by >= 2 tools
+ * into a shared `$defs` dictionary so multi-tool payloads avoid repeating
+ * common parameters (`owner`, `repo`, `project_id`, `pagination`, etc.).
+ */
+export function deduplicateCatalogSchemas<T extends { name: string; inputSchema: Record<string, unknown> }>(
+  tools: T[],
+  minSerializedLen = 40,
+): {
+  sharedDefs: Record<string, unknown>;
+  tools: T[];
+  deduplicatedRefs: number;
+  tokensSaved: number;
+} {
+  if (tools.length < 2) {
+    return { sharedDefs: {}, tools, deduplicatedRefs: 0, tokensSaved: 0 };
+  }
+
+  const beforeTokens = estimateTokens(JSON.stringify(tools));
+  const propCounts = new Map<string, { count: number; name: string; schema: Record<string, unknown> }>();
+
+  for (const tool of tools) {
+    const props = tool.inputSchema?.properties;
+    if (!props || typeof props !== "object" || Array.isArray(props)) continue;
+    for (const [propName, propVal] of Object.entries(props as Record<string, unknown>)) {
+      if (!propVal || typeof propVal !== "object") continue;
+      const sig = JSON.stringify(sortObjectKeys(propVal));
+      if (sig.length < minSerializedLen) continue;
+      const entry = propCounts.get(sig);
+      if (entry) {
+        entry.count += 1;
+      } else {
+        propCounts.set(sig, { count: 1, name: propName, schema: propVal as Record<string, unknown> });
+      }
+    }
+  }
+
+  const sharedDefs: Record<string, unknown> = {};
+  const sigToDefName = new Map<string, string>();
+  let idx = 1;
+  for (const [sig, entry] of propCounts.entries()) {
+    if (entry.count < 2) continue;
+    const base = entry.name.replace(/[^a-zA-Z0-9_]/g, "_") || `Param${idx}`;
+    const defKey = sharedDefs[base] ? `${base}_${idx}` : base;
+    idx++;
+    sharedDefs[defKey] = entry.schema;
+    sigToDefName.set(sig, defKey);
+  }
+
+  if (sigToDefName.size === 0) {
+    return { sharedDefs: {}, tools, deduplicatedRefs: 0, tokensSaved: 0 };
+  }
+
+  let deduplicatedRefs = 0;
+  const updatedTools = tools.map((t) => {
+    const props = t.inputSchema?.properties;
+    if (!props || typeof props !== "object" || Array.isArray(props)) return t;
+    const newProps: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(props as Record<string, unknown>)) {
+      const defKey = v && typeof v === "object" ? sigToDefName.get(JSON.stringify(sortObjectKeys(v))) : undefined;
+      if (defKey) {
+        newProps[k] = { $ref: `#/$defs/${defKey}` };
+        deduplicatedRefs++;
+      } else {
+        newProps[k] = v;
+      }
+    }
+    return {
+      ...t,
+      inputSchema: {
+        ...t.inputSchema,
+        properties: newProps,
+      },
+    };
+  });
+
+  const afterTokens = estimateTokens(JSON.stringify({ $defs: sharedDefs, tools: updatedTools }));
+  return {
+    sharedDefs,
+    tools: updatedTools,
+    deduplicatedRefs,
+    tokensSaved: Math.max(0, beforeTokens - afterTokens),
+  };
 }
 
 function renderSchemaType(prop: unknown, depth = 0): string {

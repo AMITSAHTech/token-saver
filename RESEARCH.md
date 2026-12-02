@@ -249,7 +249,7 @@ the agent NEVER uses.**
 - [x] **ISSUE-08:** Schema minification — compress tool descriptions & JSON schemas *(Implemented in `src/proxy/sanitizer.ts`)*
 - [x] **ISSUE-09:** Tool usage tracking — identify and hide never-used tools *(Implemented via `src/proxy/usage-tracker.ts` + `tool_catalog_status(usage/prune_unused)`)*
 - [x] **ISSUE-10:** Lazy tool hydration — meta-tool that loads schemas on demand *(Implemented via `get_tool_schema` + lazy upstream spawning)*
-- [ ] **ISSUE-11:** Schema deduplication — shared parameter types defined once
+- [x] **ISSUE-11:** Schema deduplication — shared parameter types defined once *(Implemented via `deduplicateSingleSchema` + `deduplicateCatalogSchemas` `$defs`/`$ref` in `src/proxy/sanitizer.ts` & `gateway.ts`)*
 - [x] **ISSUE-12:** Tool catalog optimizer proxy (like ToolHive/vMCP) *(Implemented via `src/proxy/gateway.ts`)*
 
 ---
@@ -343,7 +343,7 @@ successful trajectory early or falls into a debugging rabbit hole.
 - [x] **ISSUE-19:** Duplicate tool call detector — block identical failed calls *(Implemented in `src/guards/loop-guard.ts`, `PreToolUse` hook & `gateway.ts`)*
 - [x] **ISSUE-20:** Error classifier — transient (retry with backoff) vs semantic (escalate) *(Implemented via `classifyError()` + `loop_guard`)*
 - [x] **ISSUE-21:** Circuit breaker — hard cap on retries per sub-task (e.g., max 5) *(Implemented via mutation-epoch-aware circuit breaker in `LoopGuard`)*
-- [ ] **ISSUE-22:** Error message compressor — extract only file:line:error from stack traces
+- [x] **ISSUE-22:** Error message compressor — extract only file:line:error from stack traces *(Implemented via `compressStackTrace` in `src/shell/compressor.ts`)*
 - [x] **ISSUE-23:** Targeted test runner — run only the specific failing test, not full suite *(Implemented in `src/shell/test-runner.ts` + `smart_test` with framework auto-detection, DependencyGraph impact resolution, and Delta Mode)*
 - [ ] **ISSUE-24:** Rollback mechanism — revert to last good state instead of piling patches
 
@@ -379,7 +379,7 @@ context efficiency. A 500-line npm install log could be "npm install OK"
 - [x] **ISSUE-26:** Git output formatter — structured summaries for diff/log/status *(Implemented via `diff_summary` + `parseGitOutput`)*
 - [x] **ISSUE-27:** Test result parser — pass/fail summary with only failure details *(Implemented via `parseTestRunner` in `compressor.ts`)*
 - [x] **ISSUE-28:** Build log filter — extract only errors and warnings *(Implemented via `parseBuildLint` in `compressor.ts`)*
-- [ ] **ISSUE-29:** JSON response pruner — extract only requested fields
+- [x] **ISSUE-29:** JSON response pruner — extract only requested fields *(Implemented in `src/utils/json-pruner.ts`, `output-guard.ts`, & `compress_output(mode="json")`)*
 - [x] **ISSUE-30:** Stack trace collapser — keep error + top 3 frames only *(Implemented via `compressStackTrace` in `compressor.ts`)*
 
 ---
@@ -612,14 +612,14 @@ the ONLY comprehensive solution.**
 |---|-------|----------|--------|
 | ISSUE-01 | Pre-indexed project map | Exploration | ✅ DONE (project_map) |
 | ISSUE-04 | Smart file opener (sections only) | Exploration | ✅ DONE (smart_read) |
-| ISSUE-11 | Schema parameter deduplication | MCP Bloat | 📋 TODO |
-| ISSUE-12 | Tool catalog optimizer proxy | MCP Bloat | 📋 TODO |
+| ISSUE-11 | Schema parameter deduplication | MCP Bloat | ✅ DONE (`deduplicateSingleSchema` + `deduplicateCatalogSchemas`) |
+| ISSUE-12 | Tool catalog optimizer proxy | MCP Bloat | ✅ DONE (`src/proxy/gateway.ts`) |
 | ISSUE-15 | History pruning middleware | Context Inflation | 📋 TODO |
 | ISSUE-17 | Sliding window + sticky summaries | Context Inflation | 📋 TODO |
 | ISSUE-18 | Turn-level token budgeting | Context Inflation | 📋 TODO |
-| ISSUE-20 | Error classifier (transient vs semantic) | Retry Loops | 📋 TODO |
+| ISSUE-20 | Error classifier (transient vs semantic) | Retry Loops | ✅ DONE (`classifyError()` in `src/guards/loop-guard.ts`) |
 | ISSUE-24 | Auto-rollback to last good state | Retry Loops | 📋 TODO |
-| ISSUE-29 | JSON response field pruner | Output Verbosity | 📋 TODO |
+| ISSUE-29 | JSON response field pruner | Output Verbosity | ✅ DONE (`src/utils/json-pruner.ts`, `output-guard.ts`, `compress_output`) |
 | ISSUE-30 | Stack trace collapser (frames) | Output Verbosity | ✅ DONE (compress_output) |
 | ISSUE-32 | Subagent brief optimizer | Subagent Overhead | 📋 TODO |
 | ISSUE-33 | Return value compressor | Subagent Overhead | 📋 TODO |

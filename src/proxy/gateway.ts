@@ -25,7 +25,7 @@ import { guardCallToolResult } from "../utils/output-guard.js";
 import { sessionTracker } from "../context/tracker.js";
 import { LoopGuard } from "../guards/loop-guard.js";
 import { ToolSearchIndex } from "./indexer.js";
-import { estimateToolSchemaTokens, sortObjectKeys } from "./sanitizer.js";
+import { deduplicateCatalogSchemas, estimateToolSchemaTokens, sortObjectKeys } from "./sanitizer.js";
 import { computePrefixHash } from "../cache/prompt-optimizer.js";
 import { UpstreamManager, type TransportFactory } from "./upstream-manager.js";
 import { ToolUsageTracker } from "./usage-tracker.js";
@@ -523,6 +523,7 @@ export async function createGatewayServer(
       let outSum = 0;
       let promotedAny = false;
 
+      const resolvedList: IndexedTool[] = [];
       for (const reqName of requested) {
         const { tool, error } = resolveOrError(reqName);
         if (!tool) {
@@ -536,40 +537,67 @@ export async function createGatewayServer(
           tool.pinned = true;
           promotedAny = true;
         }
+        resolvedList.push(tool);
+      }
 
-        if (format === "raw_json") {
-          const payload = JSON.stringify(
-            { name: tool.qualifiedName, description: tool.description, inputSchema: tool.inputSchema },
-            null,
-            2,
-          );
-          outSum += estimateTokens(payload);
-          sections.push(`## ${tool.qualifiedName}\n\`\`\`json\n${payload}\n\`\`\``);
-        } else if (format === "minified_json") {
-          const payload = JSON.stringify({
+      if (format === "minified_json" && resolvedList.length > 0) {
+        const deduped = deduplicateCatalogSchemas(
+          resolvedList.map((tool) => ({
             name: tool.qualifiedName,
             description: tool.description,
             inputSchema: tool.minifiedSchema,
+          })),
+        );
+        if (deduped.deduplicatedRefs > 0) {
+          const sharedPayload = JSON.stringify(deduped.sharedDefs);
+          outSum += estimateTokens(sharedPayload);
+          sections.push(`## Shared Parameter Types ($defs)\n\`\`\`json\n${sharedPayload}\n\`\`\``);
+        }
+        for (const item of deduped.tools) {
+          const payload = JSON.stringify({
+            name: item.name,
+            description: item.description,
+            inputSchema: item.inputSchema,
           });
           outSum += estimateTokens(payload);
-          sections.push(`## ${tool.qualifiedName}\n\`\`\`json\n${payload}\n\`\`\``);
-        } else {
-          const props = (tool.minifiedSchema.properties ?? {}) as Record<
-            string,
-            { description?: string; default?: unknown }
-          >;
-          const paramLines = Object.entries(props).map(([pName, pDef]) => {
-            const d = pDef?.description ? ` — ${pDef.description}` : "";
-            const def = pDef?.default !== undefined ? ` (default: ${JSON.stringify(pDef.default)})` : "";
-            return `  - \`${pName}\`${def}${d}`;
-          });
-          const block = [
-            `### ${tool.compactSignature}`,
-            ...(tool.description ? [tool.description] : []),
-            ...(paramLines.length > 0 ? ["Parameters:", ...paramLines] : ["Parameters: (none)"]),
-          ].join("\n");
-          outSum += estimateTokens(block);
-          sections.push(block);
+          sections.push(`## ${item.name}\n\`\`\`json\n${payload}\n\`\`\``);
+        }
+      } else {
+        for (const tool of resolvedList) {
+          if (format === "raw_json") {
+            const payload = JSON.stringify(
+              { name: tool.qualifiedName, description: tool.description, inputSchema: tool.inputSchema },
+              null,
+              2,
+            );
+            outSum += estimateTokens(payload);
+            sections.push(`## ${tool.qualifiedName}\n\`\`\`json\n${payload}\n\`\`\``);
+          } else if (format === "minified_json") {
+            const payload = JSON.stringify({
+              name: tool.qualifiedName,
+              description: tool.description,
+              inputSchema: tool.minifiedSchema,
+            });
+            outSum += estimateTokens(payload);
+            sections.push(`## ${tool.qualifiedName}\n\`\`\`json\n${payload}\n\`\`\``);
+          } else {
+            const props = (tool.minifiedSchema.properties ?? {}) as Record<
+              string,
+              { description?: string; default?: unknown }
+            >;
+            const paramLines = Object.entries(props).map(([pName, pDef]) => {
+              const d = pDef?.description ? ` — ${pDef.description}` : "";
+              const def = pDef?.default !== undefined ? ` (default: ${JSON.stringify(pDef.default)})` : "";
+              return `  - \`${pName}\`${def}${d}`;
+            });
+            const block = [
+              `### ${tool.compactSignature}`,
+              ...(tool.description ? [tool.description] : []),
+              ...(paramLines.length > 0 ? ["Parameters:", ...paramLines] : ["Parameters: (none)"]),
+            ].join("\n");
+            outSum += estimateTokens(block);
+            sections.push(block);
+          }
         }
       }
 
