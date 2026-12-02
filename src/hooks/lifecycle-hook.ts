@@ -13,6 +13,7 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { compactTranscript, loadLatestCheckpoint, saveCheckpoint } from "../context/compactor.js";
 import { isProjectContextStale } from "../context/project-context.js";
+import { WorkspaceScratchpad } from "../context/scratchpad.js";
 import { estimateTokens } from "../utils/tokens.js";
 import {
   createInitialLoopGuardState,
@@ -171,6 +172,16 @@ export function processHookPayload(
       hints.push(
         `[Token Saver] Project context available at ${ctxStatus.contextPath}${ctxStatus.stale ? " (stale — run project_context to refresh)" : ""}. Read it once instead of running multiple ls/manifest reads.`,
       );
+    }
+
+    const scratchpadJson = path.join(cwd, ".token-saver", "scratchpad.json");
+    if (fs.existsSync(scratchpadJson)) {
+      const pad = new WorkspaceScratchpad(cwd);
+      if (pad.hasPendingWork()) {
+        hints.push(
+          `[Token Saver] Active scratchpad has pending tasks/goal at ${pad.getPaths().mdPath}. Call scratchpad(action="read") instead of re-exploring.`,
+        );
+      }
     }
 
     const latest = loadLatestCheckpoint(cwd);

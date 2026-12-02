@@ -52,6 +52,9 @@ When this plugin is active, follow these rules to minimize token consumption:
   `context_compact(action="compact")`.
 - At the start of a continuation session, check `context_compact(action="resume")`
   before re-exploring the codebase from scratch.
+- Use `scratchpad` to externalize multi-step plans, verified facts, and
+  completed work (`log_work` / `check_work`) instead of repeating plans in
+  chat or redoing earlier analyses.
 
 ### Loop Guard & Retry Discipline
 - **NEVER** repeat the exact same failing tool call or shell command without

@@ -300,7 +300,7 @@ The other 610,000 tokens were RE-PROCESSING old history.
 - [x] **ISSUE-13:** Automatic context compaction when window exceeds threshold *(Implemented in `src/context/compactor.ts`, `src/tools/context-compact.ts`, and `src/hooks/lifecycle-hook.ts`)*
 - [x] **ISSUE-14:** Tool output size limiter (cap output at N tokens, truncate/summarize) *(Implemented via `src/utils/output-guard.ts` + CCR cache spill)*
 - [ ] **ISSUE-15:** History pruning — drop raw tool outputs after they've been "used"
-- [ ] **ISSUE-16:** Scratchpad/notepad system — write findings to file, not context
+- [x] **ISSUE-16:** Scratchpad/notepad system — write findings to file, not context *(Implemented via `src/context/scratchpad.ts` + `scratchpad` tool)*
 - [x] **ISSUE-17:** Sliding window with sticky summaries for long sessions *(Implemented via recent-turn window + sticky goals/files/errors in `compactor.ts`)*
 - [x] **ISSUE-18:** Turn-level token budgeting (hard caps per component) *(Implemented via `src/context/tracker.ts` + `context_budget`)*
 
@@ -476,8 +476,8 @@ in the same session:
 
 - [x] **ISSUE-40:** Session-level operation cache (key-value with TTL) *(Disk-backed LRU cache in `src/utils/cache.ts` + `token_cache`)*
 - [x] **ISSUE-41:** File content fingerprinting — skip re-read if unchanged *(SHA-256 `FileFingerprintTracker` in `smart_read`, `batch_read` & `PreToolUse` hook)*
-- [ ] **ISSUE-42:** Computation ledger — log what was computed, check before re-doing
-- [ ] **ISSUE-43:** Cross-turn memory — persistent scratchpad for session state
+- [x] **ISSUE-42:** Computation ledger — log what was computed, check before re-doing *(Implemented via `log_work` / `check_work` in `WorkspaceScratchpad`)*
+- [x] **ISSUE-43:** Cross-turn memory — persistent scratchpad for session state *(Persisted in `.token-saver/scratchpad.json` + `SessionStart` hook)*
 
 ---
 
@@ -599,12 +599,12 @@ the ONLY comprehensive solution.**
 | ISSUE-06 | Semantic code search (BM25/TF-IDF) | Exploration | ✅ DONE (`src/ast/semantic-search.ts`, upgraded `search_code`) |
 | ISSUE-09 | Tool usage tracking + hide unused | MCP Bloat | ✅ DONE (`src/proxy/usage-tracker.ts`, `tool_catalog_status`) |
 | ISSUE-10 | Lazy tool hydration meta-tool | MCP Bloat | 📋 TODO |
-| ISSUE-16 | External scratchpad/notepad system | Context Inflation | 📋 TODO |
+| ISSUE-16 | External scratchpad/notepad system | Context Inflation | ✅ DONE (`src/context/scratchpad.ts`, `scratchpad`) |
 | ISSUE-23 | Targeted test runner (single test) | Retry Loops | 📋 TODO |
 | ISSUE-28 | Build log error/warning extractor | Output Verbosity | ✅ DONE (`parseBuildLint` in `src/shell/compressor.ts`) |
 | ISSUE-31 | Subagent tool scope filtering | Subagent Overhead | 📋 TODO |
 | ISSUE-34 | Model routing for cheap subtasks | Subagent Overhead | 📋 TODO |
-| ISSUE-42 | Computation ledger (what was done) | Re-computation | 📋 TODO |
+| ISSUE-42 | Computation ledger (what was done) | Re-computation | ✅ DONE (`log_work` / `check_work` in `scratchpad`) |
 
 ### 🟢 P3 — Low / Research (v0.5+)
 
@@ -627,7 +627,7 @@ the ONLY comprehensive solution.**
 | ISSUE-37 | Tool schema stable ordering | Cache Misses | ✅ DONE (`stabilizeTools()` + sorted gateway schemas) |
 | ISSUE-38 | Cache hit rate analytics dashboard | Cache Misses | ✅ DONE (`CacheHitMonitor` + `prompt_cache(monitor_status)`) |
 | ISSUE-39 | Dynamic content isolator | Cache Misses | ✅ DONE (`optimizePromptPayload()` suffix isolation) |
-| ISSUE-43 | Cross-turn persistent memory | Re-computation | 📋 TODO |
+| ISSUE-43 | Cross-turn persistent memory | Re-computation | ✅ DONE (`scratchpad.json` + `SessionStart` hook) |
 
 ---
 
