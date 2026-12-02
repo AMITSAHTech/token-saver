@@ -412,7 +412,7 @@ When agents spawn subagents, each subagent gets its own context window, but:
 - [x] **ISSUE-31:** Subagent tool filtering — subagents only get relevant tool schemas *(Implemented in `src/subagent/tool-scope.ts`, `subagent_scope`, `createLocalMcpServer({ scope })`, `token-saver [proxy] --scope`, and gateway runtime enforcement)*
 - [ ] **ISSUE-32:** Brief optimizer — minimize context passed to subagents
 - [ ] **ISSUE-33:** Return value compressor — subagents return only essential results
-- [ ] **ISSUE-34:** Smart delegation routing — use cheaper models for simple subtasks
+- [x] **ISSUE-34:** Smart delegation routing — use cheaper models for simple subtasks *(Implemented in `src/subagent/model-router.ts`, `subagent_scope(action="route")`, and `token-saver route-task`)*
 - [ ] **ISSUE-35:** Background poll optimizer — reduce polling frequency, batch updates
 
 ---
@@ -603,7 +603,7 @@ the ONLY comprehensive solution.**
 | ISSUE-23 | Targeted test runner (single test) | Retry Loops | ✅ DONE (`src/shell/test-runner.ts`, `smart_test`) |
 | ISSUE-28 | Build log error/warning extractor | Output Verbosity | ✅ DONE (`parseBuildLint` in `src/shell/compressor.ts`) |
 | ISSUE-31 | Subagent tool scope filtering | Subagent Overhead | ✅ DONE (`src/subagent/tool-scope.ts`, `subagent_scope`, `--scope`) |
-| ISSUE-34 | Model routing for cheap subtasks | Subagent Overhead | 📋 TODO |
+| ISSUE-34 | Model routing for cheap subtasks | Subagent Overhead | ✅ DONE (`src/subagent/model-router.ts`, `subagent_scope(route)`) |
 | ISSUE-42 | Computation ledger (what was done) | Re-computation | ✅ DONE (`log_work` / `check_work` in `scratchpad`) |
 
 ### 🟢 P3 — Low / Research (v0.5+)

@@ -85,4 +85,6 @@ When this plugin is active, follow these rules to minimize token consumption:
 ### Subagent Delegation Hygiene
 - When spawning specialized subagents or configuring isolated tool sessions,
   use `subagent_scope(role=..., task=...)` (or `--scope <role> --read-only`)
-  so subagents receive only task-relevant schemas instead of the full catalog.
+  so subagents receive only task-relevant schemas AND route routine/search/format
+  subtasks to economy models (`flash_lite`/`haiku`/`gpt-4o-mini`) via
+  `subagent_scope(action="route", task=...)` before escalating to frontier models.

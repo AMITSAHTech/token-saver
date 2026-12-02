@@ -20,6 +20,7 @@ import { compressShellOutput } from "./shell/compressor.js";
 import { auditWorkspaceForCaching } from "./cache/prompt-optimizer.js";
 import { generateProjectContext } from "./context/project-context.js";
 import { parseScopeFromArgsOrEnv } from "./subagent/tool-scope.js";
+import { recommendModelRoute, type ModelProvider, type RiskLevel } from "./subagent/model-router.js";
 
 const args = process.argv.slice(2);
 
@@ -50,6 +51,7 @@ Usage:
   token-saver install-hooks [options]      Install Antigravity hooks.json for auto context & shell optimization
   token-saver init [dir] [options]         Generate compact .token-saver/context.md for instant agent onboarding
   token-saver cache-audit [dir]            Audit rules/MCP configs for KV prompt-cache breakers
+  token-saver route-task "<task>"          Recommend economy/standard/frontier model tier for subtask
   token-saver stats [--config <path>]      Measure schema token savings for configured upstreams
 
 Proxy Options:
@@ -322,6 +324,28 @@ async function main(): Promise<void> {
         }
       }
     }
+    return;
+  }
+
+  if (subcommand === "route-task") {
+    const taskArg = args[1] && !args[1].startsWith("-") ? args[1] : getFlagValue("--task");
+    const role = getFlagValue("--role") ?? getFlagValue("--scope");
+    const filesRaw = getFlagValue("--files");
+    const provider = getFlagValue("--provider") as ModelProvider | "all" | undefined;
+    const riskLevel = getFlagValue("--risk") as RiskLevel | undefined;
+    const rec = recommendModelRoute({
+      task: taskArg,
+      role,
+      fileCount: filesRaw ? Number(filesRaw) : undefined,
+      readOnly: hasFlag("--read-only") ? true : undefined,
+      provider,
+      riskLevel,
+    });
+    console.log(`Subtask Model Route: tier=${rec.tier} (complexity=${rec.complexityScore}/100, savings=${rec.costReductionPercent})`);
+    console.log(`  Model (${provider ?? "antigravity"}): ${rec.recommendedModel}`);
+    console.log(`  Providers: antigravity=${rec.modelsByProvider.antigravity} | anthropic=${rec.modelsByProvider.anthropic} | openai=${rec.modelsByProvider.openai} | google=${rec.modelsByProvider.google}`);
+    console.log(`  Reasons:   ${rec.reasons.join("; ")}`);
+    console.log(`  Guardrail: ${rec.escalationRule}`);
     return;
   }
 

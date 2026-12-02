@@ -35,7 +35,7 @@ file reading, and output processing.
 | `loop_guard` | Detect duplicate failed retries, classify errors & break loops | Eliminates retry storms |
 | `smart_exec` | Run shell commands with automatic domain-aware compression | 70-95% terminal savings |
 | `smart_test` | Targeted single-file/single-test runner with Delta Mode | 75-95% test loop savings |
-| `subagent_scope` | Role/task-intent MCP tool scope filtering for subagents | 60-90% subagent schema savings |
+| `subagent_scope` | Role/task tool scope filtering + economy/standard/frontier model routing | 60-92% subagent cost savings |
 | `prompt_cache` | Audit/optimize prompts & schemas for KV cache hits | Up to 90% cached input discount |
 
 ### Dynamic Tool Filtering Gateway Tools (when running `token-saver proxy`)
