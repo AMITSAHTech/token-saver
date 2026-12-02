@@ -63,7 +63,9 @@ When this plugin is active, follow these rules to minimize token consumption:
 - **NEVER** repeat the exact same failing tool call or shell command without
   first editing code or changing arguments.
 - When a command or tool fails repeatedly, use `loop_guard(action="classify_error", error_text=...)`
-  or `symbol_lookup` / `smart_read` on the failing line instead of blind retries.
+  or `symbol_lookup` / `smart_read` on the failing line instead of blind retries,
+  and save `loop_guard(action="snapshot")` before risky edits so you can cleanly
+  `loop_guard(action="rollback")` instead of piling broken patches.
 
 ### Prompt Cache Hygiene
 - Never embed volatile timestamps, UUIDs, or step counters at the top of static

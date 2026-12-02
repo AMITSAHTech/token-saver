@@ -7,26 +7,77 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { classifyError, LoopGuard } from "../guards/loop-guard.js";
+import {
+  captureGoodStateSnapshot,
+  listSnapshots,
+  rollbackToSnapshot,
+} from "../guards/rollback.js";
 
 export const sharedLoopGuard = new LoopGuard();
 
 export function registerLoopGuardTool(server: McpServer): void {
   server.tool(
     "loop_guard",
-    "Prevent wasted retry loops: check if a tool+args call is a duplicate failed retry, classify an error (transient vs syntax/missing/auth) for recovery guidance, inspect blocked loops, or reset a tripped circuit breaker.",
+    "Prevent wasted retry loops: check duplicate failed calls, classify errors (transient vs semantic), inspect tripped circuit breakers, or snapshot & roll back to last good state (ISSUE-19, ISSUE-20, ISSUE-21, ISSUE-24).",
     {
       action: z
-        .enum(["status", "classify_error", "check", "record", "reset"])
+        .enum(["status", "classify_error", "check", "record", "reset", "snapshot", "rollback", "list_snapshots"])
         .optional()
         .default("status")
-        .describe("Loop guard operation"),
+        .describe("Loop guard operation (including good-state snapshot & rollback)"),
       tool_name: z.string().optional().describe("Tool name (for check/record)"),
       arguments: z.record(z.unknown()).optional().describe("Tool arguments (for check/record)"),
       error_text: z.string().optional().describe("Error text (for classify_error or record)"),
       is_error: z.boolean().optional().default(false).describe("Whether recorded call failed (for record)"),
+      directory: z.string().optional().describe("Workspace root for snapshot/rollback (defaults to cwd)"),
+      files: z.array(z.string()).optional().describe("Target file paths for snapshot/rollback (defaults to git modified files)"),
+      snapshot_id: z.string().optional().describe("Specific snapshot ID for rollback (defaults to latest)"),
+      label: z.string().optional().describe("Human-readable label for snapshot"),
+      dry_run: z.boolean().optional().default(false).describe("Preview rollback changes without modifying files"),
     },
-    async ({ action, tool_name, arguments: toolArgs, error_text, is_error }) => {
+    async ({ action, tool_name, arguments: toolArgs, error_text, is_error, directory, files, snapshot_id, label, dry_run }) => {
+      const rootDir = directory || process.cwd();
       switch (action) {
+        case "snapshot": {
+          const snap = captureGoodStateSnapshot(rootDir, { label, files });
+          return {
+            content: [
+              {
+                type: "text" as const,
+                text: `Saved good-state snapshot \`${snap.id}\` ("${snap.label}", ${snap.fileCount} file(s)${snap.gitHead ? `, git ${snap.gitHead}` : ""}).`,
+              },
+            ],
+          };
+        }
+
+        case "list_snapshots": {
+          const snaps = listSnapshots(rootDir);
+          const lines = [
+            `# Good-State Snapshots (${snaps.length})`,
+            ...(snaps.length > 0
+              ? snaps.map((s) => `- \`${s.id}\`: "${s.label}" (${s.fileCount} file(s), ${new Date(s.createdAt).toISOString()})`)
+              : ["  (no snapshots saved yet)"]),
+          ];
+          return { content: [{ type: "text" as const, text: lines.join("\n") }] };
+        }
+
+        case "rollback": {
+          const rb = rollbackToSnapshot(rootDir, {
+            snapshotId: snapshot_id,
+            files,
+            dryRun: dry_run,
+          });
+          if (rb.success && !rb.dryRun) {
+            sharedLoopGuard.reset();
+          }
+          const lines = [
+            rb.message,
+            ...(rb.restoredFiles.length > 0 ? [`- Restored: ${rb.restoredFiles.join(", ")}`] : []),
+            ...(rb.unchangedFiles.length > 0 ? [`- Unchanged: ${rb.unchangedFiles.join(", ")}`] : []),
+            ...(rb.success && !rb.dryRun ? ["- Loop guard circuit breakers reset for clean recovery."] : []),
+          ];
+          return { content: [{ type: "text" as const, text: lines.join("\n") }] };
+        }
         case "classify_error": {
           if (!error_text) {
             return { content: [{ type: "text" as const, text: "Error: `error_text` is required for classify_error." }] };

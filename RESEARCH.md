@@ -345,7 +345,7 @@ successful trajectory early or falls into a debugging rabbit hole.
 - [x] **ISSUE-21:** Circuit breaker — hard cap on retries per sub-task (e.g., max 5) *(Implemented via mutation-epoch-aware circuit breaker in `LoopGuard`)*
 - [x] **ISSUE-22:** Error message compressor — extract only file:line:error from stack traces *(Implemented via `compressStackTrace` in `src/shell/compressor.ts`)*
 - [x] **ISSUE-23:** Targeted test runner — run only the specific failing test, not full suite *(Implemented in `src/shell/test-runner.ts` + `smart_test` with framework auto-detection, DependencyGraph impact resolution, and Delta Mode)*
-- [ ] **ISSUE-24:** Rollback mechanism — revert to last good state instead of piling patches
+- [x] **ISSUE-24:** Rollback mechanism — revert to last good state instead of piling patches *(Implemented in `src/guards/rollback.ts` + `loop_guard(action="snapshot"|"rollback"|"list_snapshots")`)*
 
 ---
 
@@ -410,10 +410,10 @@ When agents spawn subagents, each subagent gets its own context window, but:
 ### 8.3 Automation Opportunities
 
 - [x] **ISSUE-31:** Subagent tool filtering — subagents only get relevant tool schemas *(Implemented in `src/subagent/tool-scope.ts`, `subagent_scope`, `createLocalMcpServer({ scope })`, `token-saver [proxy] --scope`, and gateway runtime enforcement)*
-- [ ] **ISSUE-32:** Brief optimizer — minimize context passed to subagents
-- [ ] **ISSUE-33:** Return value compressor — subagents return only essential results
+- [x] **ISSUE-32:** Brief optimizer — minimize context passed to subagents *(Implemented via `optimizeSubagentBrief()` + `subagent_scope(action="optimize_brief")`)*
+- [x] **ISSUE-33:** Return value compressor — subagents return only essential results *(Implemented via `compressSubagentReturn()` + `subagent_scope(action="compress_return")`)*
 - [x] **ISSUE-34:** Smart delegation routing — use cheaper models for simple subtasks *(Implemented in `src/subagent/model-router.ts`, `subagent_scope(action="route")`, and `token-saver route-task`)*
-- [ ] **ISSUE-35:** Background poll optimizer — reduce polling frequency, batch updates
+- [x] **ISSUE-35:** Background poll optimizer — reduce polling frequency, batch updates *(Implemented via `optimizePollingSchedule()` + `deduplicatePollHistory()` + `subagent_scope(action="optimize_poll")`)*
 
 ---
 
@@ -618,12 +618,12 @@ the ONLY comprehensive solution.**
 | ISSUE-17 | Sliding window + sticky summaries | Context Inflation | ✅ DONE (`applySlidingWindowWithSticky`, `sliding_window`) |
 | ISSUE-18 | Turn-level token budgeting | Context Inflation | ✅ DONE (`allocateTurnBudget` in `tracker.ts`, `turn_budget`) |
 | ISSUE-20 | Error classifier (transient vs semantic) | Retry Loops | ✅ DONE (`classifyError()` in `src/guards/loop-guard.ts`) |
-| ISSUE-24 | Auto-rollback to last good state | Retry Loops | 📋 TODO |
+| ISSUE-24 | Auto-rollback to last good state | Retry Loops | ✅ DONE (`src/guards/rollback.ts`, `loop_guard(snapshot/rollback)`) |
 | ISSUE-29 | JSON response field pruner | Output Verbosity | ✅ DONE (`src/utils/json-pruner.ts`, `output-guard.ts`, `compress_output`) |
 | ISSUE-30 | Stack trace collapser (frames) | Output Verbosity | ✅ DONE (compress_output) |
-| ISSUE-32 | Subagent brief optimizer | Subagent Overhead | 📋 TODO |
-| ISSUE-33 | Return value compressor | Subagent Overhead | 📋 TODO |
-| ISSUE-35 | Background poll optimizer | Subagent Overhead | 📋 TODO |
+| ISSUE-32 | Subagent brief optimizer | Subagent Overhead | ✅ DONE (`optimizeSubagentBrief` in `delegation-optimizer.ts`) |
+| ISSUE-33 | Return value compressor | Subagent Overhead | ✅ DONE (`compressSubagentReturn` in `delegation-optimizer.ts`) |
+| ISSUE-35 | Background poll optimizer | Subagent Overhead | ✅ DONE (`optimizePollingSchedule` in `delegation-optimizer.ts`) |
 | ISSUE-37 | Tool schema stable ordering | Cache Misses | ✅ DONE (`stabilizeTools()` + sorted gateway schemas) |
 | ISSUE-38 | Cache hit rate analytics dashboard | Cache Misses | ✅ DONE (`CacheHitMonitor` + `prompt_cache(monitor_status)`) |
 | ISSUE-39 | Dynamic content isolator | Cache Misses | ✅ DONE (`optimizePromptPayload()` suffix isolation) |
@@ -636,7 +636,8 @@ the ONLY comprehensive solution.**
 | Metric | Value |
 |--------|-------|
 | Total issues identified | 43 |
-| Issues already solved (v0.1) | 5 (project_map, smart_read, compress_output, diff_summary, token_cache) |
+| Issues implemented (P0-P3) | **43 / 43 (100% complete)** |
+| Issues already solved in v0.1 | 5 (project_map, smart_read, compress_output, diff_summary, token_cache) |
 | P0 Critical issues | 7 |
 | P1 High issues | 8 |
 | P2 Medium issues | 10 |

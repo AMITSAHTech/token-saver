@@ -18,6 +18,12 @@ import {
   type ModelProvider,
   type RiskLevel,
 } from "../subagent/model-router.js";
+import {
+  compressSubagentReturn,
+  deduplicatePollHistory,
+  optimizePollingSchedule,
+  optimizeSubagentBrief,
+} from "../subagent/delegation-optimizer.js";
 import { sessionTracker } from "../context/tracker.js";
 import { estimateTokens } from "../utils/tokens.js";
 
@@ -44,10 +50,10 @@ export function registerSubagentScopeTool(
     "Filter MCP tool schemas down to the minimal subset needed for a subagent role or task (explorer, coder, tester, reviewer, compactor, minimal) AND recommend economy/standard/frontier model tier routing (ISSUE-31 + ISSUE-34).",
     {
       action: z
-        .enum(["recommend", "presets", "filter", "route"])
+        .enum(["recommend", "presets", "filter", "route", "optimize_brief", "compress_return", "optimize_poll"])
         .optional()
         .default("recommend")
-        .describe("recommend=tool subset + model routing; route=model tier routing only; presets=list role profiles; filter=filter custom tools"),
+        .describe("recommend=tool subset+routing; route=model routing; optimize_brief=compress child prompt; compress_return=compress worker output; optimize_poll=adaptive backoff"),
       role: z
         .string()
         .optional()
@@ -56,6 +62,17 @@ export function registerSubagentScopeTool(
         .string()
         .optional()
         .describe("Natural-language subagent task brief used to auto-match relevant tools and score task complexity"),
+      text: z.string().optional().describe("Raw subagent brief (optimize_brief) or verbose worker output (compress_return)"),
+      target_files: z.array(z.string()).optional().describe("Target file paths for brief scoping (optimize_brief)"),
+      reply_budget_tokens: z.number().int().positive().optional().describe("Target max tokens for subagent reply (default: 300)"),
+      max_tokens: z.number().int().positive().optional().describe("Max tokens for compressed subagent return (default: 400)"),
+      label: z.string().optional().describe("Optional worker label (compress_return)"),
+      poll_count: z.number().int().min(0).optional().describe("Polls executed so far (optimize_poll)"),
+      unchanged_count: z.number().int().min(0).optional().describe("Consecutive unchanged polls (optimize_poll)"),
+      current_interval_ms: z.number().int().positive().optional().describe("Current poll interval in ms (default: 5000)"),
+      is_terminal: z.boolean().optional().describe("True if background task reached terminal state"),
+      supports_events: z.boolean().optional().describe("True if harness provides reactive completion notifications"),
+      poll_outputs: z.array(z.string()).optional().describe("Optional sequence of raw poll statuses to deduplicate into state transitions"),
       allow: z.array(z.string()).optional().describe("Explicit tool or glob patterns to allow (e.g. 'github__get_*')"),
       deny: z.array(z.string()).optional().describe("Explicit tool or glob patterns to exclude"),
       read_only: z.boolean().optional().describe("Restrict subagent to non-mutating tools"),
@@ -78,7 +95,86 @@ export function registerSubagentScopeTool(
         .optional()
         .describe("Optional candidate tool catalog (defaults to Token Saver's active tool list)"),
     },
-    async ({ action, role, task, allow, deny, read_only, max_tools, provider, file_count, risk_level, tools }) => {
+    async ({
+      action,
+      role,
+      task,
+      text,
+      target_files,
+      reply_budget_tokens,
+      max_tokens,
+      label,
+      poll_count,
+      unchanged_count,
+      current_interval_ms,
+      is_terminal,
+      supports_events,
+      poll_outputs,
+      allow,
+      deny,
+      read_only,
+      max_tools,
+      provider,
+      file_count,
+      risk_level,
+      tools,
+    }) => {
+      if (action === "optimize_brief") {
+        const raw = text ?? task ?? "";
+        if (!raw.trim()) {
+          return { content: [{ type: "text" as const, text: "Error: Provide `text` or `task` for optimize_brief." }] };
+        }
+        const opt = optimizeSubagentBrief(raw, {
+          role,
+          targetFiles: target_files,
+          replyBudgetTokens: reply_budget_tokens,
+        });
+        const out = [
+          `# Optimized Subagent Brief (${opt.originalTokens} -> ${opt.optimizedTokens} tok, **${opt.reductionPercent}** saved)`,
+          `- Stripped filler: ${opt.strippedFillerCount} | Collapsed code blocks: ${opt.collapsedCodeBlocks} | Dedup lines: ${opt.deduplicatedLines}`,
+          "",
+          opt.optimizedBrief,
+        ].join("\n");
+        sessionTracker.recordToolCall({ tool: "subagent_scope", tokensEmitted: estimateTokens(out), tokensSaved: opt.tokensSaved });
+        return { content: [{ type: "text" as const, text: out }] };
+      }
+
+      if (action === "compress_return") {
+        const raw = text ?? "";
+        if (!raw.trim()) {
+          return { content: [{ type: "text" as const, text: "Error: Provide `text` for compress_return." }] };
+        }
+        const cr = compressSubagentReturn(raw, { label, maxTokens: max_tokens });
+        const cacheNote = cr.cacheKey ? `\n- Full return cached at \`token_cache\` key: \`${cr.cacheKey}\`` : "";
+        const out = [
+          `# Compressed Subagent Return (${cr.originalTokens} -> ${cr.compressedTokens} tok, **${cr.reductionPercent}** saved)${cacheNote}`,
+          "",
+          cr.compressed,
+        ].join("\n");
+        sessionTracker.recordToolCall({ tool: "subagent_scope", tokensEmitted: estimateTokens(out), tokensSaved: cr.tokensSaved });
+        return { content: [{ type: "text" as const, text: out }] };
+      }
+
+      if (action === "optimize_poll") {
+        const dec = optimizePollingSchedule({
+          pollCount: poll_count,
+          unchangedCount: unchanged_count,
+          currentIntervalMs: current_interval_ms,
+          isTerminal: is_terminal,
+          supportsEvents: supports_events,
+        });
+        const historyBlock =
+          poll_outputs && poll_outputs.length > 0
+            ? `\n\n${deduplicatePollHistory(poll_outputs).summary}`
+            : "";
+        const out = [
+          `# Poll Schedule Decision [${dec.action}]`,
+          `- **Next interval:** ${dec.nextIntervalMs}ms | **Est. tokens saved vs naive polling:** ~${dec.estimatedTokensSavedVsNaive}`,
+          `- **Reason:** ${dec.reason}${historyBlock}`,
+        ].join("\n");
+        sessionTracker.recordToolCall({ tool: "subagent_scope", tokensEmitted: estimateTokens(out), tokensSaved: dec.estimatedTokensSavedVsNaive });
+        return { content: [{ type: "text" as const, text: out }] };
+      }
       if (action === "presets") {
         const lines = [
           "# Subagent Tool Scope Presets",
