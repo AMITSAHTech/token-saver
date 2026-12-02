@@ -409,7 +409,7 @@ When agents spawn subagents, each subagent gets its own context window, but:
 
 ### 8.3 Automation Opportunities
 
-- [ ] **ISSUE-31:** Subagent tool filtering — subagents only get relevant tool schemas
+- [x] **ISSUE-31:** Subagent tool filtering — subagents only get relevant tool schemas *(Implemented in `src/subagent/tool-scope.ts`, `subagent_scope`, `createLocalMcpServer({ scope })`, `token-saver [proxy] --scope`, and gateway runtime enforcement)*
 - [ ] **ISSUE-32:** Brief optimizer — minimize context passed to subagents
 - [ ] **ISSUE-33:** Return value compressor — subagents return only essential results
 - [ ] **ISSUE-34:** Smart delegation routing — use cheaper models for simple subtasks
@@ -598,11 +598,11 @@ the ONLY comprehensive solution.**
 | ISSUE-03 | Import/dependency graph builder | Exploration | ✅ DONE (`src/ast/dep-graph.ts`, `dep_graph`) |
 | ISSUE-06 | Semantic code search (BM25/TF-IDF) | Exploration | ✅ DONE (`src/ast/semantic-search.ts`, upgraded `search_code`) |
 | ISSUE-09 | Tool usage tracking + hide unused | MCP Bloat | ✅ DONE (`src/proxy/usage-tracker.ts`, `tool_catalog_status`) |
-| ISSUE-10 | Lazy tool hydration meta-tool | MCP Bloat | 📋 TODO |
+| ISSUE-10 | Lazy tool hydration meta-tool | MCP Bloat | ✅ DONE (`get_tool_schema` + lazy spawning in `gateway.ts`) |
 | ISSUE-16 | External scratchpad/notepad system | Context Inflation | ✅ DONE (`src/context/scratchpad.ts`, `scratchpad`) |
 | ISSUE-23 | Targeted test runner (single test) | Retry Loops | ✅ DONE (`src/shell/test-runner.ts`, `smart_test`) |
 | ISSUE-28 | Build log error/warning extractor | Output Verbosity | ✅ DONE (`parseBuildLint` in `src/shell/compressor.ts`) |
-| ISSUE-31 | Subagent tool scope filtering | Subagent Overhead | 📋 TODO |
+| ISSUE-31 | Subagent tool scope filtering | Subagent Overhead | ✅ DONE (`src/subagent/tool-scope.ts`, `subagent_scope`, `--scope`) |
 | ISSUE-34 | Model routing for cheap subtasks | Subagent Overhead | 📋 TODO |
 | ISSUE-42 | Computation ledger (what was done) | Re-computation | ✅ DONE (`log_work` / `check_work` in `scratchpad`) |
 

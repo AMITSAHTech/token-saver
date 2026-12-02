@@ -29,6 +29,7 @@ import { estimateToolSchemaTokens, sortObjectKeys } from "./sanitizer.js";
 import { computePrefixHash } from "../cache/prompt-optimizer.js";
 import { UpstreamManager, type TransportFactory } from "./upstream-manager.js";
 import { ToolUsageTracker } from "./usage-tracker.js";
+import { filterToolsByScope } from "../subagent/tool-scope.js";
 import type { GatewayStats, IndexedTool, ProxyConfig } from "./types.js";
 
 const GATEWAY_TOOLS: Tool[] = [
@@ -221,6 +222,21 @@ export async function createGatewayServer(
   const localToolsResp = await localClient.listTools();
   const localToolNames = new Set((localToolsResp.tools ?? []).map((t) => t.name));
 
+  let allowedScopeSet: Set<string> | null = null;
+  function computeAllowedScopeSet(): Set<string> | null {
+    if (!config.scope) return null;
+    const candidates = upstreamManager.getAllTools().map((t) => ({
+      name: t.qualifiedName,
+      qualifiedName: t.qualifiedName,
+      serverName: t.serverName,
+      originalName: t.originalName,
+      description: t.description || t.rawDescription,
+      estimatedTokens: t.minifiedSchemaTokens,
+    }));
+    const scoped = filterToolsByScope(candidates, config.scope);
+    return new Set(scoped.allowed.map((t) => t.name));
+  }
+
   // ── Initialize UpstreamManager ──
   const upstreamManager = new UpstreamManager(config, {
     transportFactory: options.transportFactory,
@@ -230,6 +246,7 @@ export async function createGatewayServer(
         config.autoHideUnusedAfterSessions,
       );
       index.rebuild(upstreamManager.getAllTools());
+      allowedScopeSet = computeAllowedScopeSet();
       if (config.mode === "dynamic" && gatewayConnected) {
         gatewayServer.sendToolListChanged().catch(() => {});
       }
@@ -243,6 +260,7 @@ export async function createGatewayServer(
     config.autoHideUnusedAfterSessions,
   );
   index.rebuild(upstreamManager.getAllTools());
+  allowedScopeSet = computeAllowedScopeSet();
 
   const gatewayToolsTokens = GATEWAY_TOOLS.reduce(
     (sum, t) => sum + estimateToolSchemaTokens(t),
@@ -251,8 +269,12 @@ export async function createGatewayServer(
 
   const hasUpstreamServers = Object.keys(config.upstreamServers ?? {}).length > 0;
 
+  function isToolInScope(tool: Pick<IndexedTool, "qualifiedName">): boolean {
+    return allowedScopeSet === null || allowedScopeSet.has(tool.qualifiedName);
+  }
+
   function getExposedTools(): Tool[] {
-    const allTools = upstreamManager.getAllTools();
+    const allTools = upstreamManager.getAllTools().filter((t) => isToolInScope(t));
     const hiddenCount = allTools.filter((t) => !t.pinned).length;
     const pinnedIndexed = allTools
       .filter((t) => t.pinned)
@@ -379,7 +401,14 @@ export async function createGatewayServer(
 
   function resolveOrError(name: string): { tool?: IndexedTool; error?: string } {
     const res = upstreamManager.resolveTool(name);
-    if (res.tool) return { tool: res.tool };
+    if (res.tool) {
+      if (!isToolInScope(res.tool)) {
+        return {
+          error: `[Scope Denied] Tool "${res.tool.qualifiedName}" is outside the active subagent scope.`,
+        };
+      }
+      return { tool: res.tool };
+    }
     if (res.ambiguousMatches) {
       return {
         error: `Ambiguous tool name "${name}". Specify one of: ${res.ambiguousMatches
@@ -413,11 +442,24 @@ export async function createGatewayServer(
       if ((!query.trim() || query.trim() === "*") && !serverFilter) {
         const overview = index.getCatalogOverview();
         const stats = getStats();
+        const scopedOverview = overview
+          .map((s) => {
+            const scopedTools = upstreamManager
+              .getAllTools()
+              .filter((t) => t.serverName === s.serverName && isToolInScope(t));
+            return {
+              serverName: s.serverName,
+              count: scopedTools.length,
+              sampleTools: scopedTools.slice(0, 5).map((t) => t.originalName),
+            };
+          })
+          .filter((s) => s.count > 0);
         const lines = [
-          `# Tool Catalog Overview (${stats.totalIndexedTools} tools across ${overview.length} source(s))`,
+          `# Tool Catalog Overview (${stats.totalIndexedTools} tools across ${scopedOverview.length} source(s))`,
           `Mode: ${stats.mode} | Exposed: ${stats.exposedToolsCount} (~${stats.exposedTokensPerTurn} tok/turn) | Saving ~${stats.savedTokensPerTurn} tok/turn (${stats.reductionPercent})`,
+          ...(config.scope ? [`Active Subagent Scope: ${config.scope.role ?? config.scope.task ?? "custom"}`] : []),
           "",
-          ...overview.map(
+          ...scopedOverview.map(
             (s) =>
               `- **${s.serverName}** (${s.count} tools): ${s.sampleTools.join(", ")}${s.count > 5 ? ", ..." : ""}`,
           ),
@@ -427,7 +469,10 @@ export async function createGatewayServer(
         return textResult(lines.join("\n"));
       }
 
-      const matches = index.search(query, { serverFilter, limit });
+      const matches = index
+        .search(query, { serverFilter, limit: allowedScopeSet ? limit * 3 : limit })
+        .filter((m) => isToolInScope(m.tool))
+        .slice(0, limit);
       if (matches.length === 0) {
         const overview = index.getCatalogOverview();
         const availableServers = overview.map((o) => `${o.serverName} (${o.count})`).join(", ");
@@ -739,8 +784,14 @@ export async function createGatewayServer(
 
     // 6. Direct call to a local built-in tool (exposed in hybrid/dynamic modes)
     if (localToolNames.has(name)) {
-      usageTracker.recordCall(name);
       const localIndexed = upstreamManager.resolveTool(name).tool;
+      if (localIndexed && !isToolInScope(localIndexed)) {
+        return textResult(
+          `[Scope Denied] Tool "${name}" is outside the active subagent scope.`,
+          true,
+        );
+      }
+      usageTracker.recordCall(name);
       if (localIndexed) localIndexed.usageCount += 1;
       const res = await localClient.callTool({ name, arguments: args });
       return res as CallToolResult;
@@ -748,7 +799,7 @@ export async function createGatewayServer(
 
     // 7. Direct call to a pinned/promoted upstream tool
     const resolved = upstreamManager.resolveTool(name);
-    if (resolved.tool && resolved.tool.pinned) {
+    if (resolved.tool && resolved.tool.pinned && isToolInScope(resolved.tool)) {
       try {
         return await executeResolvedTool(resolved.tool, args);
       } catch (err) {

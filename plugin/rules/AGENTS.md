@@ -81,3 +81,8 @@ When this plugin is active, follow these rules to minimize token consumption:
 - If `call_upstream_tool` reports that an oversized payload was capped and stored
   in `token_cache`, fetch it with `token_cache(action="get", key=...)` only if
   you genuinely need the omitted lines.
+
+### Subagent Delegation Hygiene
+- When spawning specialized subagents or configuring isolated tool sessions,
+  use `subagent_scope(role=..., task=...)` (or `--scope <role> --read-only`)
+  so subagents receive only task-relevant schemas instead of the full catalog.

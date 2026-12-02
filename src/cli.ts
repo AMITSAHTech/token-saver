@@ -19,6 +19,7 @@ import { installAntigravityHooks, processHookPayload, type HookPayload } from ".
 import { compressShellOutput } from "./shell/compressor.js";
 import { auditWorkspaceForCaching } from "./cache/prompt-optimizer.js";
 import { generateProjectContext } from "./context/project-context.js";
+import { parseScopeFromArgsOrEnv } from "./subagent/tool-scope.js";
 
 const args = process.argv.slice(2);
 
@@ -54,6 +55,12 @@ Usage:
 Proxy Options:
   --config <path>                          Path to proxy.json (auto-discovers .token-saver/proxy.json or ~/.token-saver/proxy.json)
   --mode <hybrid|gateway|dynamic>          Exposure mode (default: hybrid)
+  --scope <role>                           Subagent tool scope preset (explorer|coder|tester|reviewer|compactor|minimal)
+  --task <brief>                           Subagent task brief to auto-match relevant tool schemas
+  --allow-tools <csv>                      Comma-separated tool/glob allowlist (e.g. 'smart_*,github__get_*')
+  --deny-tools <csv>                       Comma-separated tool/glob denylist
+  --read-only                              Exclude mutating/exec tools from exposed catalog
+  --max-tools <n>                          Cap exposed tool count to top N relevant tools
 
 Import Options:
   --source <path>                          Source mcp_config.json (auto-detects Antigravity/Claude/Cursor if omitted)
@@ -99,6 +106,10 @@ async function main(): Promise<void> {
     const { config, configPath: loadedFrom } = loadProxyConfig(configPath);
     if (modeOverride) {
       config.mode = modeOverride;
+    }
+    const cliScope = parseScopeFromArgsOrEnv(args);
+    if (cliScope) {
+      config.scope = { ...(config.scope ?? {}), ...cliScope };
     }
     if (loadedFrom) {
       console.error(`[token-saver-proxy] Loaded config from ${loadedFrom}`);

@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import { SubagentToolScopeSchema } from "../subagent/tool-scope.js";
 
 export const UpstreamServerConfigSchema = z.object({
   /** Transport type. Inferred from `command` or `url` if omitted. */
@@ -67,6 +68,8 @@ export const ProxyConfigSchema = z.object({
   usageTrackingPath: z.string().optional(),
   /** Auto-hide pinned tools with 0 calls once total tracked sessions >= N (0 = disabled, default: 0) */
   autoHideUnusedAfterSessions: z.number().int().min(0).optional().default(0),
+  /** Optional subagent tool scope filter (role, task, allow/deny globs, readOnly, maxTools) */
+  scope: SubagentToolScopeSchema.optional(),
 });
 
 export type ProxyConfig = z.infer<typeof ProxyConfigSchema>;
